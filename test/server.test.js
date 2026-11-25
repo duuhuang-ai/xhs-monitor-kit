@@ -81,6 +81,11 @@ test('GET /api/status: 返回配置（token 掩码）与调度信息', async () 
     assert.equal(json.lastCollectAt, null);
     assert.equal(json.config.dailyHour, SAME_HOUR);
     assert.match(json.config.baseAppToken, /^JJfM.*ZnCc$/);
+    assert.equal(
+      json.config.baseAppUrl,
+      'https://feishu.cn/base/JJfMbh8JuaT8wSs6szPcuocZnCc',
+      'baseAppUrl=完整 Base 链接（非机密，供「打开多维表格」）'
+    );
     assert.ok(!JSON.stringify(json).includes('pt-'), '不得泄漏授权码');
     assert.ok(!JSON.stringify(json).includes('PcuocZnCcZZZ'), '掩码后不得含完整 token');
   } finally {
@@ -226,7 +231,11 @@ test('GET /api/products/{sku}/history: 快照 + KPI', async () => {
     const { status, json } = await j('GET', `/api/products/${SKU1}/history?days=90`);
     assert.equal(status, 200);
     assert.equal(json.snapshots.length, 3);
-    assert.deepEqual(json.snapshots[0], { date: '2026-11-23', price: 26.8, sales: 100, salesChange: 0 });
+    assert.deepEqual(
+      json.snapshots[0],
+      { date: '2026-11-23', price: 26.8, sales: 100, salesChange: 0, fans: 5335, score: 4.44 },
+      '历史条目含 fans/score（趋势弹窗店铺粉丝/评分指标）'
+    );
     assert.equal(json.kpis.latestSales, 130);
     assert.equal(json.kpis.recentDelta, 20);
     assert.equal(json.kpis.monitoredDays, 2);

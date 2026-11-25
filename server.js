@@ -258,6 +258,8 @@ async function startServer(opts = {}) {
             dailyHour,
             port,
             baseAppToken: maskToken(feishu.baseAppToken),
+            // 完整 Base 链接非机密（访问仍需登录+权限），供前端「打开多维表格」
+            baseAppUrl: `https://feishu.cn/base/${feishu.baseAppToken}`,
           },
         });
       }
