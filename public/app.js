@@ -1,10 +1,17 @@
 /* 选品监控台 · 前端逻辑（零依赖，echarts 本地引入） */
 'use strict';
 
-const $ = (sel) => document.querySelector(sel);
+const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
+
+/* ---------- 图标（lucide，16px / 1.5） ---------- */
+const ICONS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+};
+const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
 /* ---------- 格式化 ---------- */
 const fmtInt = (n) => (n == null ? '—' : Number(n).toLocaleString('zh-CN'));
@@ -19,7 +26,8 @@ function fmtPrice(n) {
   const v = Number(n);
   return '¥' + (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''));
 }
-const fmtPct = (r) => (r == null || Number(r) === 0 ? '—' : (r * 100).toFixed(1) + '%');
+const fmtPct = (r) => (r == null ? '—' : (r * 100).toFixed(1) + '%');
+const fmtAvg = (n) => (n == null ? '—' : Number(n).toFixed(1).replace(/\.0$/, ''));
 function relTime(ms) {
   if (ms == null) return '—';
   const d = new Date(ms);
@@ -33,7 +41,7 @@ function relTime(ms) {
 }
 const fmtHM = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 function fmtNext(iso) {
-  if (!iso) return '已停用';
+  if (!iso) return '';
   const d = new Date(iso);
   const today = new Date();
   const sameDay = d.toDateString() === today.toDateString();
@@ -62,6 +70,7 @@ const SORTERS = {
   updated: (a, b) => num(b['最近更新']) - num(a['最近更新']),
 };
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : -Infinity);
+const numOf = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /* ---------- 数据加载 ---------- */
 async function api(method, path, body) {
@@ -90,21 +99,34 @@ async function loadProducts() {
   render();
 }
 
+/* ---------- 报头状态：活点是这个产品的签名 ---------- */
 function renderStatus() {
   const s = state.status;
   const dot = $('#status-dot');
   const text = $('#status-text');
-  if (!s) { text.textContent = '本地服务运行中'; return; }
-  const next = s.nextRunAt ? `，下次 ${fmtNext(s.nextRunAt)}` : '';
-  text.textContent = `每日 ${String(s.config.dailyHour).padStart(2, '0')}:00 采集${next}`;
-  dot.className = 'dot dot-live';
-  $('#stat-last').textContent = s.lastCollectAt ? relTime(s.lastCollectAt) : '从未采集';
-  $('#stat-next').textContent = fmtNext(s.nextRunAt);
-  const baseBtn = $('#btn-open-base');
-  if (s.config.baseAppUrl) { baseBtn.hidden = false; baseBtn.onclick = () => window.open(s.config.baseAppUrl, '_blank'); }
+  if (state.collecting) {
+    dot.className = 'dot dot-busy';
+    text.textContent = '正在采集销量';
+    return;
+  }
+  if (!s) {
+    dot.className = 'dot dot-idle';
+    text.textContent = '本地服务未连接';
+    return;
+  }
+  const justNow = s.lastCollectAt && Date.now() - s.lastCollectAt < 60e3;
+  const last = s.lastCollectAt ? (justNow ? '刚刚采集' : `上次采集 ${relTime(s.lastCollectAt)}`) : '尚未采集';
+  const next = s.nextRunAt ? `下次自动采集 ${fmtNext(s.nextRunAt)}` : '每日自动采集已关闭';
+  text.textContent = `${last} · ${next}`;
+  dot.className = s.lastCollectAt ? 'dot dot-live' : 'dot dot-idle';
+  const link = $('#btn-open-base');
+  if (s.config.baseAppUrl) {
+    link.hidden = false;
+    link.href = s.config.baseAppUrl;
+  }
 }
 
-/* ---------- 渲染 ---------- */
+/* ---------- 列表 ---------- */
 function render() {
   const q = state.query.trim().toLowerCase();
   const rows = state.products
@@ -114,18 +136,14 @@ function render() {
       || String(p['商品ID'] || '').toLowerCase().includes(q))
     .sort(SORTERS[state.sort] || SORTERS.recent);
 
-  /* 统计条 */
+  /* 概览 */
   const monitoring = state.products.filter((p) => p['状态'] === '监控中');
-  const totalRecent = monitoring.reduce((s, p) => s + num(p['最近新增'] > -Infinity ? p['最近新增'] : 0), 0);
-  const totalRev = monitoring.reduce((s, p) => {
-    const d30 = num(p['近30天增量'] > -Infinity ? p['近30天增量'] : 0);
-    const price = typeof p['价格'] === 'number' ? p['价格'] : 0;
-    return s + d30 * price;
-  }, 0);
-  setStat('#stat-count', fmtInt(state.products.length), false);
+  const totalRecent = monitoring.reduce((sum, p) => sum + numOf(p['最近新增']), 0);
+  const totalRevenue = monitoring.reduce((sum, p) => sum + numOf(p['近30天增量']) * numOf(p['价格']), 0);
   setStat('#stat-monitoring', fmtInt(monitoring.length), false);
-  setStat('#stat-delta', '+' + fmtCn(totalRecent), true);
-  setStat('#stat-revenue', '¥' + fmtCn(Math.round(totalRev)), true);
+  $('#stat-total').textContent = monitoring.length === state.products.length ? '' : `共 ${state.products.length} 件商品`;
+  setStat('#stat-delta', '+' + fmtCn(totalRecent), totalRecent > 0);
+  setStat('#stat-revenue', '¥' + fmtCn(Math.round(totalRevenue)), totalRevenue > 0);
 
   /* 表体 */
   const total = rows.length;
@@ -134,15 +152,12 @@ function render() {
   const slice = rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
   $('#tbody').innerHTML = slice.length
     ? slice.map(rowHtml).join('')
-    : `<tr><td colspan="14" class="muted" style="text-align:center;padding:28px 0">无匹配商品${q ? `（搜索「${esc(state.query.trim())}」）` : ''}</td></tr>`;
+    : `<tr class="is-blank"><td colspan="10" class="no-match">没有找到「${esc(state.query.trim())}」相关的商品</td></tr>`;
 
   $('#empty').hidden = state.products.length !== 0;
-
-  const pager = $('#pager');
-  if (total === 0) { pager.hidden = true; }
-  else {
-    pager.hidden = false;
-    $('#pager-info').textContent = `共 ${total} 件 · 第 ${state.page}/${pages} 页`;
+  $('#pager').hidden = total === 0 || pages <= 1;
+  if (total > 0) {
+    $('#pager-info').textContent = `共 ${total} 件 · 第 ${state.page} / ${pages} 页`;
     $('#pg-prev').disabled = state.page <= 1;
     $('#pg-next').disabled = state.page >= pages;
   }
@@ -154,85 +169,76 @@ function setStat(sel, text, up) {
   el.classList.toggle('up', !!up);
 }
 
-const BADGES = {
-  '监控中': 'badge badge-monitoring',
-  '采集失败': 'badge badge-failed',
-  '已下架': 'badge badge-delisted',
-  '已取消': 'badge badge-cancelled',
-};
+function statusMark(status) {
+  if (status === '监控中') return '<i class="dot" title="监控中" aria-label="监控中"></i>';
+  if (status === '采集失败') return '<i class="dot dot-warn"></i><span class="st warn">采集失败</span>';
+  if (status === '已下架') return '<i class="dot dot-idle"></i><span class="st">已下架</span>';
+  return '<i class="dot dot-idle"></i><span class="st">已取消</span>';
+}
 
 function rowHtml(p) {
   const sku = esc(p['商品ID']);
   const status = p['状态'] || '监控中';
-  const off = status === '已下架' || status === '已取消';
-  return `<tr class="${off ? 'is-off' : ''}" data-sku="${sku}">
-    <td class="col-info"><div class="prod">
-      ${p['商品图'] ? `<img src="${esc(p['商品图'])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+  const link = esc(p['商品链接'] || '#');
+  const title = esc(p['标题'] || '（无标题）');
+  const shop = esc(p['店铺名'] || '—');
+  const noData = !(Array.isArray(p.sparkline30d) && p.sparkline30d.length >= 2);
+  return `<tr class="${status === '监控中' ? '' : 'is-off'}" tabindex="0" data-sku="${sku}" aria-label="查看 ${title} 的销量趋势">
+    <td class="c-info"><div class="prod">
+      ${p['商品图'] ? `<img class="prod-img" src="${esc(p['商品图'])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
       <div class="prod-text">
-        <div class="prod-line1">
-          <a class="prod-title" href="${esc(p['商品链接'] || '#')}" target="_blank" rel="noopener" title="${esc(p['标题'])}">${esc(p['标题'] || '（无标题）')}</a>
-          <span class="${BADGES[status] || 'badge badge-cancelled'}">${esc(status)}</span>
-        </div>
-        <div><span class="prod-shop">${esc(p['店铺名'] || '—')}</span></div>
-        <div><span class="prod-price">${fmtPrice(p['价格'])}</span>${p['原价'] != null ? `<span class="prod-origin">${fmtPrice(p['原价'])}</span>` : ''}</div>
+        <div class="prod-line">${statusMark(status)}<a class="prod-title" href="${link}" target="_blank" rel="noopener" title="${title}">${title}</a></div>
+        <div class="prod-line"><span class="prod-price">${fmtPrice(p['价格'])}</span>${p['原价'] != null ? `<s class="prod-origin">${fmtPrice(p['原价'])}</s>` : ''}<span class="prod-time">${p['最近更新'] ? relTime(p['最近更新']) + '更新' : ''}</span></div>
       </div>
     </div></td>
-    <td class="col-trend">${sparkline(p.sparkline30d)}</td>
-    <td class="num num-int">${fmtInt(p['最新销量'])}</td>
-    <td class="num">${deltaCell(p['最近新增'], p['最近新增区间'])}</td>
-    <td class="num">${fmtPct(p['新增销量占比'])}</td>
-    <td class="num num-int">${p['日均销量'] != null ? p['日均销量'] : '—'}</td>
-    <td class="num">${deltaCell(p['近7天增量'])}</td>
-    <td class="num">${deltaCell(p['近14天增量'])}</td>
-    <td class="num">${deltaCell(p['近30天增量'])}</td>
-    <td class="num">${fmtCn(p['店铺已售'])}</td>
-    <td class="num">${fmtCn(p['店铺粉丝'])}</td>
-    <td class="num">${p['店铺评分'] != null ? p['店铺评分'] : '—'}</td>
-    <td class="num">${relTime(p['最近更新'])}</td>
-    <td class="col-ops"><div class="ops">
-      <button class="btn-mini" data-act="trend">趋势</button>
-      ${status === '已取消' ? '' : `<button class="btn-mini danger" data-act="cancel">取消</button>`}
+    <td class="c-trend">${sparkline(p.sparkline30d)}</td>
+    <td class="num c-sales">${fmtInt(p['最新销量'])}</td>
+    <td class="num c-delta">${noData ? '<span class="na">—</span>' : `<span class="cell-2">${deltaCell(p['最近新增'], p['最近新增区间'])}${numOf(p['新增销量占比']) > 0 ? `<span class="sub">占比 ${fmtPct(p['新增销量占比'])}</span>` : ''}</span>`}</td>
+    <td class="num c-avg">${noData ? '<span class="na">—</span>' : fmtAvg(p['日均销量'])}</td>
+    <td class="num c-d7">${noData ? '<span class="na">—</span>' : deltaCell(p['近7天增量'])}</td>
+    <td class="num c-d14">${noData ? '<span class="na">—</span>' : deltaCell(p['近14天增量'])}</td>
+    <td class="num c-d30">${noData ? '<span class="na">—</span>' : deltaCell(p['近30天增量'])}</td>
+    <td class="c-shop"><div class="shop"><span class="shop-name" title="${shop}">${shop}</span><span class="shop-stats">${fmtCn(p['店铺已售'])} · ${fmtCn(p['店铺粉丝'])} · ${p['店铺评分'] != null ? p['店铺评分'] : '—'}</span></div></td>
+    <td class="c-ops"><div class="ops">
+      <button class="btn btn-ghost btn-sm" data-act="trend">详情</button>
+      ${status === '已取消' ? '' : '<button class="btn btn-danger btn-sm" data-act="cancel">取消监控</button>'}
     </div></td>
   </tr>`;
 }
 
+/* 增量：涨红、跌绿、没有数据用弱色短横 */
 function deltaCell(v, period) {
-  const n = typeof v === 'number' ? v : null;
-  let cls = 'delta-zero';
-  let txt = '—';
-  if (n != null && n > 0) { cls = 'delta delta-up'; txt = '+' + fmtInt(n); }
-  else if (n != null && n < 0) { cls = 'delta delta-down'; txt = fmtInt(n); }
-  else if (n != null) { cls = 'delta delta-zero'; txt = '0'; }
   const tip = period ? ` title="${esc(period)}"` : '';
-  return `<span class="${cls}"${tip}>${txt}</span>`;
+  if (typeof v !== 'number') return `<span class="na"${tip}>—</span>`;
+  const cls = v > 0 ? 'up' : v < 0 ? 'down' : 'zero';
+  const txt = v > 0 ? '+' + fmtInt(v) : fmtInt(v);
+  return `<span class="delta ${cls}"${tip}>${txt}</span>`;
 }
 
-/* 迷你趋势图（内联 SVG，渐变 id 逐行唯一） */
-let sgSeq = 0;
+/* 迷你趋势线：虚线是起点销量，红色上涨，绿色下跌 */
 function sparkline(data) {
-  if (!data || data.length < 2) {
-    return `<span class="muted">采样中…</span>`;
-  }
-  const W = 110, H = 30, PAD = 2;
-  const gid = `sg-${++sgSeq}`;
-  const vals = data.map((d) => d.sales);
-  const min = Math.min(...vals), max = Math.max(...vals);
-  const span = max - min || 1;
-  const pts = data.map((d, i) => {
-    const x = PAD + (i / (data.length - 1)) * (W - 2 * PAD);
-    const y = H - PAD - ((d.sales - min) / span) * (H - 2 * PAD);
-    return [x.toFixed(1), y.toFixed(1)];
-  });
-  const line = pts.map((p) => p.join(',')).join(' ');
+  const pts = (data || []).filter((d) => d && typeof d.sales === 'number');
+  if (pts.length < 2) return '<span class="spark-empty">仅 1 次采样</span>';
+  const W = 96, H = 28, PAD = 2;
+  const vals = pts.map((d) => d.sales);
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const flat = max === min;
+  const span = flat ? 1 : max - min;
+  const xy = vals.map((v, i) => [
+    PAD + (i / (vals.length - 1)) * (W - 2 * PAD),
+    flat ? H / 2 : H - PAD - ((v - min) / span) * (H - 2 * PAD),
+  ]);
+  const f = (n) => n.toFixed(1);
+  const line = xy.map((p) => `${f(p[0])},${f(p[1])}`).join(' ');
   const area = `${PAD},${H - PAD} ${line} ${W - PAD},${H - PAD}`;
-  const last = pts[pts.length - 1];
-  return `<svg class="trend-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="rgba(255,36,66,.22)"/><stop offset="1" stop-color="rgba(255,36,66,0)"/>
-    </linearGradient></defs>
-    <polygon points="${area}" fill="url(#${gid})"/>
-    <polyline points="${line}" fill="none" stroke="#FF2442" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${last[0]}" cy="${last[1]}" r="2.2" fill="#FF2442"/>
+  const up = vals[vals.length - 1] >= vals[0];
+  const color = up ? 'var(--red)' : 'var(--down)';
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    <title>销量 ${fmtInt(vals[0])} → ${fmtInt(vals[vals.length - 1])}</title>
+    <line x1="0" x2="${W}" y1="${f(xy[0][1])}" y2="${f(xy[0][1])}" style="stroke:rgba(36,31,21,.2)" stroke-dasharray="2 3"/>
+    <polygon points="${area}" style="fill:${color}" opacity="0.1"/>
+    <polyline points="${line}" fill="none" style="stroke:${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
   </svg>`;
 }
 
@@ -249,12 +255,20 @@ $('#sort').addEventListener('change', (e) => {
 $('#pg-prev').addEventListener('click', () => { state.page--; render(); });
 $('#pg-next').addEventListener('click', () => { state.page++; render(); });
 
+/* 整行可点开趋势；标题链接去小红书，按钮各管各的 */
 $('#tbody').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-act]');
-  if (!btn) return;
-  const sku = btn.closest('tr').dataset.sku;
-  if (btn.dataset.act === 'trend') openTrend(sku);
-  if (btn.dataset.act === 'cancel') cancelProduct(sku);
+  const tr = e.target.closest('tr[data-sku]');
+  if (!tr || e.target.closest('a')) return;
+  const act = e.target.closest('[data-act]');
+  if (act && act.dataset.act === 'cancel') { cancelProduct(tr.dataset.sku); return; }
+  openTrend(tr.dataset.sku);
+});
+$('#tbody').addEventListener('keydown', (e) => {
+  if ((e.key !== 'Enter' && e.key !== ' ') || e.target !== e.currentTarget.activeElement) return;
+  const tr = e.target.closest('tr[data-sku]');
+  if (!tr) return;
+  e.preventDefault();
+  openTrend(tr.dataset.sku);
 });
 
 $('#empty').addEventListener('click', (e) => {
@@ -267,50 +281,108 @@ $('#btn-collect').addEventListener('click', async () => {
   state.collecting = true;
   const btn = $('#btn-collect');
   btn.disabled = true;
-  btn.textContent = '采集中…';
+  btn.classList.add('is-busy');
+  $('span', btn).textContent = '采集中';
+  renderStatus();
   try {
     const r = await api('POST', '/api/collect');
-    toast(`采集完成：成功 ${r.okCount}，失败 ${r.failedCount}`);
+    const ok = r.okCount || 0;
+    const failed = r.failedCount || 0;
+    if (failed > 0) toast(`采集完成：${ok} 件成功，${failed} 件失败`, true);
+    else if (ok === 0) toast('没有监控中的商品');
+    else toast(`已更新 ${ok} 件商品的销量`);
     await Promise.all([loadProducts(), loadStatus()]);
   } catch (err) {
     toast(err.message, true);
   } finally {
     state.collecting = false;
     btn.disabled = false;
-    btn.textContent = '立即采集';
+    btn.classList.remove('is-busy');
+    $('span', btn).textContent = '立即采集';
+    renderStatus();
   }
 });
 
-/* ---------- 添加商品弹窗 ---------- */
+/* ---------- 弹窗通用：开关、焦点、Esc、Tab ---------- */
+const openModals = () => [...document.querySelectorAll('.modal:not([hidden])')];
+
+function syncScrollLock() {
+  document.body.style.overflow = openModals().length ? 'hidden' : '';
+}
+function openModal(el, focusSel) {
+  el._opener = document.activeElement;
+  el.hidden = false;
+  syncScrollLock();
+  const target = focusSel ? $(focusSel, el) : $('[data-close]', el);
+  if (target) target.focus();
+}
+function closeModal(el) {
+  if (!el || el.hidden) return;
+  el.hidden = true;
+  if (el.id === 'trend-modal') resetTrend();
+  syncScrollLock();
+  const opener = el._opener;
+  el._opener = null;
+  if (opener && document.contains(opener) && typeof opener.focus === 'function') opener.focus();
+}
+
+document.querySelectorAll('.modal').forEach((m) => {
+  m.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) closeModal(m);
+  });
+});
+document.addEventListener('keydown', (e) => {
+  const top = openModals().pop();
+  if (!top) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (top.id === 'confirm-modal') settleConfirm(false);
+    else closeModal(top);
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const items = [...top.querySelectorAll('a[href], button:not([disabled]), textarea, input, select')]
+    .filter((n) => n.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (e.shiftKey && (active === first || !top.contains(active))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (active === last || !top.contains(active))) { e.preventDefault(); first.focus(); }
+});
+
+/* ---------- 添加商品 ---------- */
 function openAdd() {
-  $('#add-modal').hidden = false;
-  $('#add-results').innerHTML = '';
   $('#add-results').hidden = true;
-  setTimeout(() => $('#add-input').focus(), 50);
+  $('#add-results').innerHTML = '';
+  openModal($('#add-modal'), '#add-input');
 }
 $('#btn-add').addEventListener('click', openAdd);
 
 $('#add-submit').addEventListener('click', async () => {
   const input = $('#add-input').value.trim();
-  if (!input) { toast('请先粘贴商品链接', true); return; }
+  if (!input) { toast('请先粘贴商品链接', true); $('#add-input').focus(); return; }
   const btn = $('#add-submit');
   btn.disabled = true;
   btn.textContent = '添加中…';
   try {
     const r = await api('POST', '/api/products', { input });
+    const results = r.results || [];
     const box = $('#add-results');
     box.hidden = false;
-    box.innerHTML = (r.results || []).map((row) => {
+    box.innerHTML = results.map((row, i) => {
       const ok = row.ok;
-      const sku = row.skuId ? ` · ${esc(row.skuId.slice(0, 10))}…` : '';
-      return `<div class="result-row ${ok ? 'ok' : 'bad'}" title="${esc(row.input)}">
-        <span class="ri">${ok ? '✓' : '✗'}</span>
+      const monitored = state.products.some((p) => p['商品ID'] === row.skuId && p['状态'] === '监控中');
+      const note = !ok ? esc(row.reason || '添加失败')
+        : monitored ? '已在监控中'
+          : `已添加 · ${esc(String(row.skuId || '').slice(0, 10))}…`;
+      return `<div class="result-row ${ok ? 'ok' : 'bad'}" style="animation-delay:${Math.min(i, 6) * 40}ms" title="${esc(row.input)}">
+        ${icon(ok ? 'check' : 'alert')}
         <span class="rt">${esc(String(row.input).slice(0, 80))}</span>
-        <span class="rs">${ok ? '已添加' + sku : esc(row.reason || '添加失败')}</span>
+        <span class="rs">${note}</span>
       </div>`;
     }).join('');
-    const okCount = (r.results || []).filter((x) => x.ok).length;
-    if (okCount > 0) {
+    if (results.some((x) => x.ok)) {
       $('#add-input').value = '';
       await loadProducts();
     }
@@ -322,32 +394,68 @@ $('#add-submit').addEventListener('click', async () => {
   }
 });
 
-/* ---------- 趋势弹窗 ---------- */
+/* ---------- 取消监控：两步确认 ---------- */
+let confirmResolve = null;
+function askConfirm({ title, body, okText, cancelText }) {
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+    $('#cf-title').textContent = title;
+    $('#cf-body').textContent = body;
+    $('#cf-ok').textContent = okText;
+    $('#cf-cancel').textContent = cancelText;
+    openModal($('#confirm-modal'), '#cf-cancel');
+  });
+}
+function settleConfirm(answer) {
+  if ($('#confirm-modal').hidden) return;
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  closeModal($('#confirm-modal'));
+  if (resolve) resolve(answer);
+}
+$('#cf-ok').addEventListener('click', () => settleConfirm(true));
+$('#cf-cancel').addEventListener('click', () => settleConfirm(false));
+
+async function cancelProduct(sku) {
+  const ok = await askConfirm({
+    title: '取消监控这件商品？',
+    body: '取消后不再每日采集它的销量。历史数据会保留，重新添加商品链接即可恢复。',
+    okText: '取消监控',
+    cancelText: '继续监控',
+  });
+  if (!ok) return;
+  try {
+    await api('DELETE', `/api/products/${sku}`);
+    toast('已取消监控');
+    if (trend.sku === sku) closeModal($('#trend-modal'));
+    await loadProducts();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+/* ---------- 销量趋势弹窗 ---------- */
 const trend = { sku: null, data: null, metric: 'sales', range: 30, chart: null };
+const METRICS = {
+  sales: { key: 'sales', name: '商品销量' },
+  fans: { key: 'fans', name: '店铺粉丝' },
+  score: { key: 'score', name: '店铺评分' },
+};
+const resizeChart = () => { if (trend.chart) trend.chart.resize(); };
 
 async function openTrend(sku) {
+  const p = state.products.find((x) => x['商品ID'] === sku) || {};
   trend.sku = sku;
   trend.metric = 'sales';
   trend.range = 30;
-  $('#trend-modal').hidden = false;
-  document.body.style.overflow = 'hidden';
+  fillTrendHead(p, null);
+  $('#t-kpis').innerHTML = '';
+  $('#t-history').innerHTML = '';
+  openModal($('#trend-modal'));
   try {
-    const p = state.products.find((x) => x['商品ID'] === sku) || {};
     trend.data = await api('GET', `/api/products/${sku}/history?days=365`);
-    const k = trend.data.kpis || {};
-    $('#t-img').src = p['商品图'] || '';
-    $('#t-title').textContent = p['标题'] || sku;
-    $('#t-title').href = p['商品链接'] || '#';
-    $('#t-shop').textContent = `${p['店铺名'] || '—'} · 监控 ${k.monitoredDays || 0} 天 · ${(trend.data.snapshots || []).length} 个采样点`;
-    $('#t-price').textContent = fmtPrice(p['价格']);
-    $('#t-origin').textContent = p['原价'] != null ? fmtPrice(p['原价']) : '';
-    const status = p['状态'] || '监控中';
-    const sb = $('#t-status');
-    sb.textContent = status;
-    sb.className = BADGES[status] || 'badge badge-cancelled';
-    $('#t-link').href = p['商品链接'] || '#';
-    $('#t-cancel').hidden = status === '已取消';
-
+    if (trend.sku !== sku) return; /* 弹窗已被关闭 */
+    fillTrendHead(p, trend.data);
     renderTrendKpis(p);
     renderTrendHistory();
     syncSeg('#t-metric', 'sales');
@@ -355,38 +463,61 @@ async function openTrend(sku) {
     renderChart();
   } catch (err) {
     toast(err.message, true);
-    closeTrend();
+    closeModal($('#trend-modal'));
   }
 }
 
+function fillTrendHead(p, data) {
+  const status = p['状态'] || '监控中';
+  const snaps = data ? (data.snapshots || []).length : 0;
+  const days = data ? ((data.kpis || {}).monitoredDays || 0) : 0;
+  $('#t-img').src = p['商品图'] || '';
+  const a = $('#t-title');
+  a.textContent = p['标题'] || p['商品ID'] || '';
+  a.href = p['商品链接'] || '#';
+  a.title = p['标题'] || '';
+  $('#t-meta').textContent = data
+    ? `${p['店铺名'] || '—'} · 监控 ${days} 天 · 采集 ${snaps} 次`
+    : (p['店铺名'] || '—');
+  $('#t-price').textContent = fmtPrice(p['价格']);
+  $('#t-origin').textContent = p['原价'] != null ? fmtPrice(p['原价']) : '';
+  const st = $('#t-status');
+  const abnormal = status !== '监控中';
+  st.hidden = !abnormal;
+  st.textContent = status;
+  st.className = 'status ' + (status === '采集失败' ? 'warn' : 'off');
+  $('#t-link').href = p['商品链接'] || '#';
+  $('#t-cancel').hidden = status === '已取消';
+}
+
 function renderTrendKpis(p) {
-  const k = trend.data.kpis || {};
+  const k = (trend.data && trend.data.kpis) || {};
+  const revenue = Math.round(numOf(k.delta30d) * numOf(p['价格']));
   const items = [
-    ['日均销量', k.dailyAvg != null ? k.dailyAvg : '—', k.dailyAvg > 0],
-    ['近7天增量', deltaText(k.delta7d), k.delta7d > 0],
-    ['近14天增量', deltaText(k.delta14d), k.delta14d > 0],
-    ['近30天增量', deltaText(k.delta30d), k.delta30d > 0],
-    ['累计增幅', fmtPct(k.totalGrowthPct), k.totalGrowthPct > 0],
-    ['预估近30天销售额', '¥' + fmtCn(Math.round((k.delta30d || 0) * (typeof p['价格'] === 'number' ? p['价格'] : 0))), k.delta30d > 0],
+    ['日均销量', fmtAvg(k.dailyAvg), null],
+    ['近 7 天增量', deltaText(k.delta7d), k.delta7d],
+    ['近 14 天增量', deltaText(k.delta14d), k.delta14d],
+    ['近 30 天增量', deltaText(k.delta30d), k.delta30d],
+    ['累计增幅', fmtPct(k.totalGrowthPct), k.totalGrowthPct],
+    ['预估近 30 天销售额', '¥' + fmtCn(revenue), k.delta30d],
   ];
-  $('#t-kpis').innerHTML = items.map(([label, val, up]) => `
-    <div class="kpi">
-      <span class="kpi-val ${up ? 'up' : ''}">${val}</span>
-      <span class="kpi-label">${label}</span>
-    </div>`).join('');
+  $('#t-kpis').innerHTML = items.map(([label, val, dir]) => {
+    const cls = typeof dir === 'number' ? (dir > 0 ? 'up' : dir < 0 ? 'down' : '') : '';
+    return `<div class="kpi"><dt>${label}</dt><dd class="${cls}">${val}</dd></div>`;
+  }).join('');
 }
 const deltaText = (n) => (n == null ? '—' : n > 0 ? '+' + fmtInt(n) : n < 0 ? fmtInt(n) : '0');
 
 function renderTrendHistory() {
-  const rows = (trend.data.snapshots || []).slice().reverse();
+  const rows = ((trend.data && trend.data.snapshots) || []).slice().reverse();
   $('#t-history').innerHTML = rows.length
     ? rows.map((s) => `<tr>
         <td>${esc(s.date)}</td>
         <td class="num">${fmtPrice(s.price)}</td>
-        <td class="num num-int">${fmtInt(s.sales)}</td>
+        <td class="num">${fmtInt(s.sales)}</td>
         <td class="num">${deltaCell(s.salesChange)}</td>
       </tr>`).join('')
-    : '<tr><td colspan="4" class="muted" style="text-align:center;padding:16px">暂无采集记录</td></tr>';
+    : '<tr><td colspan="4" class="history-empty">还没有采集记录</td></tr>';
 }
 
 function syncSeg(sel, val) {
@@ -395,71 +526,83 @@ function syncSeg(sel, val) {
   });
 }
 
+/* 主图：全页颜色最足的地方。一根朱砂线，其余都是弱色 */
 function renderChart() {
   const box = $('#t-chart');
-  if (!window.echarts) { box.innerHTML = '<p class="muted" style="text-align:center;padding:40px 0">图表库未加载</p>'; return; }
+  if (!window.echarts) { box.innerHTML = '<p class="chart-empty">图表库未加载</p>'; return; }
   if (!trend.chart) {
     trend.chart = echarts.init(box);
-    window.addEventListener('resize', () => trend.chart && trend.chart.resize());
+    window.addEventListener('resize', resizeChart);
   }
-  const all = trend.data.snapshots || [];
-  const sliced = all.slice(-trend.range);
-  const metricDef = {
-    sales: { key: 'sales', name: '商品销量', color: '#FF2442' },
-    fans: { key: 'fans', name: '店铺粉丝', color: '#B7791F' },
-    score: { key: 'score', name: '店铺评分', color: '#0E8C63' },
-  }[trend.metric];
-  const dates = sliced.map((s) => s.date.slice(5).replace('-', '/'));
-  const values = sliced.map((s) => (s[metricDef.key] != null ? s[metricDef.key] : null));
-
+  const def = METRICS[trend.metric];
+  const sliced = ((trend.data && trend.data.snapshots) || []).slice(-trend.range);
+  const dates = sliced.map((s) => s.date);
+  const values = sliced.map((s) => (s[def.key] == null ? null : s[def.key]));
+  const isScore = trend.metric === 'score';
+  if (values.filter((v) => v != null).length < 2) {
+    trend.chart.setOption({
+      title: { text: '采集两次后显示趋势', left: 'center', top: 'middle', textStyle: { color: '#7B7264', fontSize: 13, fontWeight: 400 } },
+    }, true);
+    return;
+  }
+  const RED = '#D4202F';
+  const fmtValue = (v) => {
+    if (v == null) return '—';
+    if (isScore) return Number(v).toFixed(2);
+    return Number.isInteger(v) ? v.toLocaleString('zh-CN') : String(v);
+  };
   trend.chart.setOption({
-    grid: { left: 44, right: 16, top: 18, bottom: 26 },
+    animationDuration: 400,
+    animationDurationUpdate: 300,
+    animationEasing: 'cubicOut',
+    textStyle: { fontFamily: getComputedStyle(document.body).fontFamily },
+    grid: { left: 8, right: 24, top: 24, bottom: 8, containLabel: true },
     tooltip: {
       trigger: 'axis',
-      backgroundColor: '#FFFCF4',
-      borderColor: '#E3DAC2',
-      textStyle: { color: '#241F15', fontSize: 12 },
+      backgroundColor: '#241F15',
+      borderWidth: 0,
+      padding: [8, 12],
+      textStyle: { color: '#FBF7EE', fontSize: 12 },
+      axisPointer: { type: 'line', lineStyle: { color: 'rgba(36,31,21,.25)' } },
       formatter: (params) => {
         const p = params[0];
-        const raw = sliced[p.dataIndex];
-        const v = p.value;
-        const fmt = metricDef.key === 'sales' ? fmtInt(v) : v;
-        return `<b>${raw ? raw.date : p.axisValue}</b><br>${metricDef.name}：<b>${fmt ?? '—'}</b>`;
+        return `${esc(dates[p.dataIndex])}<br>${def.name}　<b>${fmtValue(p.value)}</b>`;
       },
     },
     xAxis: {
       type: 'category',
-      data: dates,
-      axisLine: { lineStyle: { color: '#A69C86' } },
-      axisTick: { show: false },
-      axisLabel: { color: '#6E6553', fontSize: 10.5 },
+      data: dates.map((d) => d.slice(5).replace('-', '/')),
       boundaryGap: false,
+      axisLine: { lineStyle: { color: 'rgba(36,31,21,.2)' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#7B7264', fontSize: 12, hideOverlap: true },
     },
     yAxis: {
       type: 'value',
-      scale: metricDef.key === 'score',
-      splitLine: { lineStyle: { color: '#EDE5D1' } },
+      scale: true,
+      splitNumber: 4,
+      splitLine: { lineStyle: { color: 'rgba(36,31,21,.08)' } },
       axisLabel: {
-        color: '#6E6553', fontSize: 10.5,
-        formatter: (v) => (v >= 1e4 ? (v / 1e4) + '万' : v),
+        color: '#7B7264',
+        fontSize: 12,
+        formatter: (v) => (isScore ? Number(v).toFixed(2) : v >= 1e4 ? `${+(v / 1e4).toFixed(1)}万` : String(Math.round(v))),
       },
     },
     series: [{
-      name: metricDef.name,
+      name: def.name,
       type: 'line',
       data: values,
       connectNulls: true,
+      smooth: 0.25,
       showSymbol: sliced.length <= 14,
-      symbolSize: 5,
-      itemStyle: { color: metricDef.color },
-      lineStyle: { color: metricDef.color, width: 2.2 },
+      symbol: 'circle',
+      symbolSize: 7,
+      itemStyle: { color: RED, borderColor: '#FDFBF6', borderWidth: 2 },
+      lineStyle: { color: RED, width: 2 },
       areaStyle: {
         color: {
           type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-          colorStops: [
-            { offset: 0, color: metricDef.color + '33' },
-            { offset: 1, color: metricDef.color + '00' },
-          ],
+          colorStops: [{ offset: 0, color: 'rgba(212,32,47,.16)' }, { offset: 1, color: 'rgba(212,32,47,0)' }],
         },
       },
     }],
@@ -480,55 +623,12 @@ $('#t-range').addEventListener('click', (e) => {
   syncSeg('#t-range', trend.range);
   renderChart();
 });
+$('#t-cancel').addEventListener('click', () => { if (trend.sku) cancelProduct(trend.sku); });
 
-$('#t-cancel').addEventListener('click', async () => {
-  if (!trend.sku) return;
-  if (!confirm('取消监控后不再每日采集该商品（历史数据保留，可重新添加恢复）')) return;
-  try {
-    await api('DELETE', `/api/products/${trend.sku}`);
-    toast('已取消监控');
-    closeTrend();
-    await loadProducts();
-  } catch (err) {
-    toast(err.message, true);
-  }
-});
-
-function closeTrend() {
-  $('#trend-modal').hidden = true;
-  document.body.style.overflow = '';
+function resetTrend() {
   if (trend.chart) { trend.chart.dispose(); trend.chart = null; }
   trend.sku = null;
   trend.data = null;
-}
-
-/* ---------- 弹窗通用关闭 ---------- */
-document.querySelectorAll('.modal').forEach((m) => {
-  m.addEventListener('click', (e) => {
-    if (e.target.closest('[data-close]')) {
-      m.hidden = true;
-      if (m.id === 'trend-modal') closeTrend();
-    }
-  });
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  document.querySelectorAll('.modal:not([hidden])').forEach((m) => {
-    m.hidden = true;
-    if (m.id === 'trend-modal') closeTrend();
-  });
-});
-
-/* ---------- 取消（表格行） ---------- */
-async function cancelProduct(sku) {
-  if (!confirm('取消监控后不再每日采集该商品（历史数据保留，可重新添加恢复）')) return;
-  try {
-    await api('DELETE', `/api/products/${sku}`);
-    toast('已取消监控');
-    await loadProducts();
-  } catch (err) {
-    toast(err.message, true);
-  }
 }
 
 /* ---------- toast ---------- */

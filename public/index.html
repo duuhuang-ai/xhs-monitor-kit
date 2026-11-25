@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
 <title>选品监控台 · 小红书商品销量</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='5' fill='%23FF2442'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='Songti SC,SimSun,serif'%3E监%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="seal.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,156 +13,203 @@
 <header class="masthead">
   <div class="masthead-inner">
     <div class="brand">
-      <span class="seal" aria-hidden="true">监</span>
+      <img class="seal" src="seal.svg" width="40" height="40" alt="">
       <div class="brand-text">
-        <h1>选品监控台</h1>
+        <h1 class="wordmark">选品监控台</h1>
         <p class="brand-sub">小红书商品销量 · 每日自动采集</p>
       </div>
     </div>
-    <div class="masthead-status" id="masthead-status">
-      <span class="ms-item"><i class="dot dot-idle" id="status-dot"></i><span id="status-text">加载中…</span></span>
-    </div>
+    <p class="run-state" role="status"><i class="dot" id="status-dot"></i><span id="status-text">读取中</span></p>
     <div class="masthead-actions">
-      <button class="btn btn-ghost" id="btn-open-base" title="在浏览器中打开飞书多维表格" hidden>打开多维表格</button>
-      <button class="btn btn-ghost" id="btn-collect">立即采集</button>
-      <button class="btn btn-primary" id="btn-add">＋ 添加商品</button>
+      <a class="link" id="btn-open-base" target="_blank" rel="noopener" hidden>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        多维表格
+      </a>
+      <button class="btn btn-ghost" id="btn-collect">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+        <span>立即采集</span>
+      </button>
+      <button class="btn btn-primary" id="btn-add">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        添加商品
+      </button>
     </div>
   </div>
 </header>
 
 <main class="wrap">
-  <!-- ============ 统计条 ============ -->
-  <section class="stats" id="stats">
-    <div class="stat"><span class="stat-num" id="stat-count">–</span><span class="stat-label">监控商品</span></div>
-    <div class="stat"><span class="stat-num" id="stat-monitoring">–</span><span class="stat-label">监控中</span></div>
-    <div class="stat"><span class="stat-num" id="stat-delta">–</span><span class="stat-label">最近新增销量</span></div>
-    <div class="stat"><span class="stat-num" id="stat-revenue">–</span><span class="stat-label">预估近30天销售额</span></div>
-    <div class="stat stat-time"><span class="stat-label">上次采集</span><span class="stat-val" id="stat-last">–</span></div>
-    <div class="stat stat-time"><span class="stat-label">下次采集</span><span class="stat-val" id="stat-next">–</span></div>
+  <!-- ============ 概览 ============ -->
+  <section class="stats" aria-label="概览">
+    <div class="stat">
+      <span class="stat-label">监控中的商品</span>
+      <span class="stat-figure" id="stat-monitoring">–</span>
+      <span class="stat-note" id="stat-total">–</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">最近新增销量</span>
+      <span class="stat-figure" id="stat-delta">–</span>
+      <span class="stat-note">较上一次采集</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">预估近 30 天销售额</span>
+      <span class="stat-figure" id="stat-revenue">–</span>
+      <span class="stat-note">近 30 天增量 × 当前价格</span>
+    </div>
   </section>
 
   <!-- ============ 工具条 ============ -->
   <section class="toolbar">
-    <div class="search-box">
-      <svg class="icon" viewBox="0 0 16 16" width="14" height="14"><path d="M6.8 12.6a5.8 5.8 0 1 1 0-11.6 5.8 5.8 0 0 1 0 11.6zm4.4-1.1 3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-      <input type="search" id="search" placeholder="搜索标题 / 店铺 / 商品ID" autocomplete="off">
-    </div>
-    <label class="sort-box">排序
+    <label class="search">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <span class="sr-only">搜索</span>
+      <input type="search" id="search" placeholder="搜索商品或店铺" autocomplete="off">
+    </label>
+    <label class="sort">排序
       <select id="sort">
         <option value="recent">最近新增</option>
-        <option value="d7">近7天增量</option>
-        <option value="d30">近30天增量</option>
-        <option value="sales">最新销量</option>
+        <option value="d7">近 7 天</option>
+        <option value="d30">近 30 天</option>
+        <option value="sales">商品销量</option>
         <option value="avg">日均销量</option>
         <option value="updated">最近更新</option>
       </select>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </label>
   </section>
 
   <!-- ============ 商品表 ============ -->
   <section class="table-card">
     <table class="ledger">
+      <colgroup>
+        <col class="c-info"><col class="c-trend"><col class="c-sales"><col class="c-delta"><col class="c-avg">
+        <col class="c-d7"><col class="c-d14"><col class="c-d30"><col class="c-shop"><col class="c-ops">
+      </colgroup>
       <thead>
         <tr>
-          <th class="col-info">商品信息</th>
-          <th class="col-trend">销量趋势</th>
-          <th class="num">商品销量</th>
-          <th class="num">最近新增</th>
-          <th class="num">新增占比</th>
-          <th class="num">日均销量</th>
-          <th class="num">近7天</th>
-          <th class="num">近14天</th>
-          <th class="num">近30天</th>
-          <th class="num">店铺已售</th>
-          <th class="num">粉丝</th>
-          <th class="num">评分</th>
-          <th class="num">更新时间</th>
-          <th class="col-ops">操作</th>
+          <th class="c-info">商品</th>
+          <th class="c-trend">销量趋势</th>
+          <th class="num c-sales">商品销量</th>
+          <th class="num c-delta">最近新增</th>
+          <th class="num c-avg">日均销量</th>
+          <th class="num c-d7">近 7 天</th>
+          <th class="num c-d14">近 14 天</th>
+          <th class="num c-d30">近 30 天</th>
+          <th class="c-shop">店铺<span class="th-sub">已售 · 粉丝 · 评分</span></th>
+          <th class="c-ops"><span class="sr-only">操作</span></th>
         </tr>
       </thead>
       <tbody id="tbody"></tbody>
     </table>
     <div class="empty" id="empty" hidden>
-      <div class="empty-seal">空</div>
-      <p>还没有监控中的商品</p>
-      <button class="btn btn-primary" data-add>＋ 添加第一个商品</button>
+      <h2>还没有监控中的商品</h2>
+      <p>粘贴小红书商品链接即可开始，之后每天自动采集销量</p>
+      <button class="btn btn-primary" data-add>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        添加第一件商品
+      </button>
     </div>
     <footer class="pager" id="pager" hidden>
       <span class="pager-info" id="pager-info"></span>
       <div class="pager-btns">
-        <button class="btn btn-mini" id="pg-prev">‹ 上一页</button>
-        <button class="btn btn-mini" id="pg-next">下一页 ›</button>
+        <button class="btn btn-ghost btn-sm" id="pg-prev" aria-label="上一页">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="pg-next" aria-label="下一页">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
       </div>
     </footer>
   </section>
 
-  <p class="footnote">数据存于你的飞书多维表格 · 本页面由本地 server 提供 · 图表仅用本地 echarts</p>
+  <p class="footnote">数据保存在你的飞书多维表格</p>
 </main>
 
-<!-- ============ 添加商品弹窗 ============ -->
+<!-- ============ 添加商品 ============ -->
 <div class="modal" id="add-modal" hidden>
   <div class="modal-mask" data-close></div>
-  <div class="modal-card modal-add">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="add-title">
     <header class="modal-head">
-      <h2>添加商品</h2>
-      <button class="btn-x" data-close aria-label="关闭">✕</button>
+      <h2 id="add-title">添加商品</h2>
+      <button class="icon-btn" data-close aria-label="关闭">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
     </header>
     <div class="modal-body">
-      <p class="hint">粘贴小红书<b>商品链接</b>、分享文案或商品 ID，每行一个（仅支持商品链接，不支持店铺链接）</p>
-      <textarea id="add-input" rows="5" placeholder="https://www.xiaohongshu.com/goods/xxxxxxxx&#10;好东西快冲 https://www.xiaohongshu.com/goods/xxxxxxxx"></textarea>
-      <div class="add-actions">
-        <button class="btn btn-primary" id="add-submit">添加</button>
-      </div>
-      <div id="add-results" class="add-results"></div>
+      <p class="hint">每行一件。可以粘贴商品链接、分享文案或商品 ID，暂不支持店铺链接</p>
+      <textarea id="add-input" rows="5" spellcheck="false" placeholder="https://www.xiaohongshu.com/goods/…"></textarea>
+      <div id="add-results" class="add-results" hidden></div>
     </div>
+    <footer class="modal-foot">
+      <button class="btn btn-ghost" data-close>取消</button>
+      <button class="btn btn-primary" id="add-submit">添加</button>
+    </footer>
   </div>
 </div>
 
-<!-- ============ 趋势弹窗 ============ -->
+<!-- ============ 销量趋势 ============ -->
 <div class="modal" id="trend-modal" hidden>
   <div class="modal-mask" data-close></div>
-  <div class="modal-card modal-trend">
+  <div class="modal-card modal-trend" role="dialog" aria-modal="true" aria-labelledby="t-title">
     <header class="modal-head">
-      <img class="t-head-img" id="t-img" alt="" referrerpolicy="no-referrer">
+      <img class="t-img" id="t-img" alt="" width="48" height="48" referrerpolicy="no-referrer">
       <div class="t-head-text">
         <a class="t-title" id="t-title" target="_blank" rel="noopener"></a>
-        <p class="t-shop" id="t-shop"></p>
+        <p class="t-meta" id="t-meta"></p>
       </div>
-      <div class="t-head-price">
+      <div class="t-price-box">
         <span class="t-price" id="t-price"></span>
-        <span class="t-origin" id="t-origin"></span>
+        <s class="t-origin" id="t-origin"></s>
       </div>
-      <span class="badge" id="t-status"></span>
-      <button class="btn-x" data-close aria-label="关闭">✕</button>
+      <span class="status" id="t-status" hidden></span>
+      <button class="icon-btn" data-close aria-label="关闭">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
     </header>
     <div class="modal-body">
-      <section class="kpis" id="t-kpis"></section>
-      <section class="trend-ctl">
+      <dl class="kpis" id="t-kpis"></dl>
+      <div class="chart-ctl">
         <div class="seg" id="t-metric">
           <button class="seg-btn on" data-v="sales">商品销量</button>
           <button class="seg-btn" data-v="fans">店铺粉丝</button>
           <button class="seg-btn" data-v="score">店铺评分</button>
         </div>
         <div class="seg" id="t-range">
-          <button class="seg-btn" data-v="7">7天</button>
-          <button class="seg-btn on" data-v="30">30天</button>
-          <button class="seg-btn" data-v="90">90天</button>
+          <button class="seg-btn" data-v="7">7 天</button>
+          <button class="seg-btn on" data-v="30">30 天</button>
+          <button class="seg-btn" data-v="90">90 天</button>
         </div>
-      </section>
-      <section class="chart-box"><div id="t-chart"></div></section>
+      </div>
+      <div id="t-chart"></div>
       <section class="history">
         <h3>采集记录</h3>
         <div class="history-scroll">
           <table>
-            <thead><tr><th>采集日期</th><th class="num">价格</th><th class="num">销量</th><th class="num">销量变化</th></tr></thead>
+            <thead><tr><th>日期</th><th class="num">价格</th><th class="num">销量</th><th class="num">较上次</th></tr></thead>
             <tbody id="t-history"></tbody>
           </table>
         </div>
       </section>
     </div>
     <footer class="modal-foot">
-      <a class="btn btn-ghost" id="t-link" target="_blank" rel="noopener">查看小红书原商品</a>
+      <a class="link" id="t-link" target="_blank" rel="noopener">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        去小红书查看
+      </a>
+      <button class="btn btn-ghost" data-close>关闭</button>
       <button class="btn btn-danger" id="t-cancel">取消监控</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ============ 确认 ============ -->
+<div class="modal" id="confirm-modal" hidden>
+  <div class="modal-mask"></div>
+  <div class="modal-card modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-title" aria-describedby="cf-body">
+    <h2 id="cf-title"></h2>
+    <p id="cf-body"></p>
+    <footer class="modal-foot">
+      <button class="btn btn-ghost" id="cf-cancel"></button>
+      <button class="btn btn-primary" id="cf-ok"></button>
     </footer>
   </div>
 </div>
