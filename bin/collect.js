@@ -75,9 +75,9 @@ async function main() {
     process.exit(failed > 0 ? 1 : 0);
   }
 
-  // 正式模式：Task 5 接入 lib/collector.js
+  // 正式模式：lib/collector.js（幂等：同日重跑只更新不重建）
   const { runCollection } = require('../lib/collector.js');
-  const summary = await runCollection({ onlySku: skuIds[0] || undefined });
+  const summary = await runCollection({ onlySku: skuIds.length ? skuIds : undefined });
   console.log(
     `采集完成：成功 ${summary.okCount}，失败 ${summary.failedCount}`
   );

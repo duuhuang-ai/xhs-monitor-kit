@@ -120,7 +120,7 @@ test('snapshotToFields: 快照 → bitable fields（采集日期为文本 YYYY-M
 
 // ---------- 授权码鉴权（PersonalBaseToken，静态 Bearer） ----------
 
-function makeMockClient(responses = []) {
+function makeMockClient(responses = [], extra = {}) {
   const calls = [];
   const fetchImpl = async (url, opts) => {
     calls.push({ url, opts });
@@ -134,6 +134,7 @@ function makeMockClient(responses = []) {
     baseAppToken: 'appToken123',
     personalBaseToken: 'pbToken456',
     fetchImpl,
+    ...extra,
   });
   return { client, calls };
 }
@@ -157,4 +158,68 @@ test('FeishuClient.api: 非零 code 抛错并带 feishuCode', async () => {
 test('FeishuClient.assertConfigured: 缺授权码/appToken 报配置缺失', () => {
   const client = new FeishuClient({});
   assert.throws(() => client.assertConfigured(), /PERSONAL_BASE_TOKEN/);
+});
+
+// ---------- 真实 API 读回归一化：Text 字段返回 [{type:'text',text}] 段数组 ----------
+
+test('FeishuClient.listSnapshots: Text 段数组归一化为字符串（真实 API 行为）', async () => {
+  const { client } = makeMockClient(
+    [
+      {
+        code: 0,
+        data: {
+          items: [
+            {
+              record_id: 'rec1',
+              fields: {
+                记录ID: [{ type: 'text', text: 'sku123-2026-11-25' }],
+                商品ID: [{ type: 'text', text: 'sku123' }],
+                采集日期: [{ type: 'text', text: '2026-11-25' }],
+                销量: 7419,
+                价格: 26.8,
+              },
+            },
+          ],
+          has_more: false,
+        },
+      },
+    ],
+    { snapshotsTableId: 'tblS' }
+  );
+  const rows = await client.listSnapshots('sku123');
+  assert.equal(rows[0].fields['采集日期'], '2026-11-25');
+  assert.equal(rows[0].fields['记录ID'], 'sku123-2026-11-25');
+  assert.equal(rows[0].fields['商品ID'], 'sku123');
+  assert.equal(rows[0].fields['销量'], 7419, '数字字段保持数字');
+});
+
+test('FeishuClient.listProducts: Text 段数组归一化（商品ID/标题），单选保持字符串', async () => {
+  const { client } = makeMockClient(
+    [
+      {
+        code: 0,
+        data: {
+          items: [
+            {
+              record_id: 'recP',
+              fields: {
+                商品ID: [{ type: 'text', text: 'hex24value' }],
+                标题: [
+                  { type: 'text', text: '前半' },
+                  { type: 'text', text: '后半' },
+                ],
+                状态: '监控中',
+              },
+            },
+          ],
+          has_more: false,
+        },
+      },
+    ],
+    { productsTableId: 'tblP' }
+  );
+  const rows = await client.listProducts();
+  assert.equal(rows[0].fields['商品ID'], 'hex24value');
+  assert.equal(rows[0].fields['标题'], '前半后半', '多段拼接');
+  assert.equal(rows[0].fields['状态'], '监控中', '单选字段原样');
 });
