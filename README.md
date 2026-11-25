@@ -56,7 +56,7 @@
 打开飞书网页端 → 左侧「**云文档**」→「**云盘**」→ 右上角「**新建**」→「**多维表格**」→ 选「**新建多维表格**」（空白模板）。
 
 > ⚠️ 一定要从「云盘」入口新建（新建到「我的文件夹」）。从「云文档主页」新建会落到「我的文档库」，得到 `/wiki/` 链接——**`/wiki/` 链接本工具用不了**（那需要额外转换）。看一眼浏览器地址栏：正确链接形如
-> `https://xxx.feishu.cn/base/JJfMbh8JuaT8wSs6szPcuocZnCc`
+> `https://xxx.feishu.cn/base/Abc123Xyz456...`（`/base/` 后面那串就是 App Token）
 
 ### 第 2 步：获取授权码
 
@@ -159,3 +159,9 @@ node --test        # 80 个用例：解析/KPI/飞书映射/采集调度/server
 Quick start: create an empty Bitable **from the Drive page** (must yield a `/base/...` URL) → get a personal base token via the Bitable 「插件 → 获取授权码」 panel → `node setup.js` (paste link + token; it builds both tables and writes `.env`) → `node server.js` → open `http://localhost:5666`.
 
 Daily runs: keep the server running (built-in scheduler, `DAILY_HOUR=9`, auto catch-up after downtime) or schedule `node bin/collect.js --once` via launchd / Windows Task Scheduler. Idempotent by design: re-running the same day overwrites the same row; KPIs are recomputed from full history. Only public product data, no login, 1.5s per item per day. Troubleshooting and full field reference in the Chinese section above; `lib/xhs.js` is the single file to touch if the upstream API changes.
+
+---
+
+Handing this to a friend? Give them [PROMPT.md](PROMPT.md) — a ready-to-paste prompt for any AI coding agent that sets the whole thing up in ~15 minutes.
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
