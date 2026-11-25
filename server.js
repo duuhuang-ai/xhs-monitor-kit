@@ -157,12 +157,24 @@ function serveStatic(res, pathname) {
  *   注入式依赖供测试；缺省走 .env + 真实实现。
  * @returns {Promise<{http, port}>}
  */
+/** DAILY_HOUR 解析：未设置/留空/非法 → 默认 9；off/负数 → null（关闭调度）；其余 clamp 0-23 */
+function parseDailyHour(raw) {
+  if (raw === undefined || raw === null) return 9;
+  const s = String(raw).trim();
+  if (s === '') return 9;
+  if (/^off$/i.test(s)) return null;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return 9;
+  if (n < 0) return null;
+  return Math.min(23, Math.max(0, Math.round(n)));
+}
+
 async function startServer(opts = {}) {
   const feishu = opts.feishu || new FeishuClient();
   if (typeof feishu.assertConfigured === 'function') feishu.assertConfigured();
   const fetchProductImpl = opts.fetchProductImpl || fetchProduct;
   const port = opts.port ?? (Number(process.env.PORT) || 5666);
-  const dailyHour = 'dailyHour' in opts ? opts.dailyHour : (Number(process.env.DAILY_HOUR) ?? 9);
+  const dailyHour = 'dailyHour' in opts ? opts.dailyHour : parseDailyHour(process.env.DAILY_HOUR);
   const tickMs = opts.tickMs ?? 60_000;
   const stateFile = 'stateFile' in opts ? opts.stateFile : DEFAULT_STATE_FILE;
 
@@ -317,4 +329,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { startServer, shouldCollectNow, nextRunAt, maskToken, sameLocalDay };
+module.exports = { startServer, shouldCollectNow, nextRunAt, maskToken, sameLocalDay, parseDailyHour };

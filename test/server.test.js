@@ -268,3 +268,33 @@ test('静态服务: 路径穿越 → 404（安全）', async () => {
     await close();
   }
 });
+
+// ---------- parseDailyHour（DAILY_HOUR 环境变量解析） ----------
+
+const { parseDailyHour } = require('../server.js');
+
+test('parseDailyHour: 未设置/留空/非法 → 默认 9（NaN 永不采集的坑）', () => {
+  assert.equal(parseDailyHour(undefined), 9);
+  assert.equal(parseDailyHour(''), 9);
+  assert.equal(parseDailyHour('   '), 9);
+  assert.equal(parseDailyHour('abc'), 9);
+});
+
+test('parseDailyHour: 正常数字', () => {
+  assert.equal(parseDailyHour('9'), 9);
+  assert.equal(parseDailyHour('0'), 0);
+  assert.equal(parseDailyHour('23'), 23);
+  assert.equal(parseDailyHour(' 14 '), 14);
+  assert.equal(parseDailyHour('3.7'), 4);
+});
+
+test('parseDailyHour: 超界 clamp 到 0-23', () => {
+  assert.equal(parseDailyHour('25'), 23);
+  assert.equal(parseDailyHour('-0'), 0);
+});
+
+test('parseDailyHour: off / 负数 → null（关闭调度）', () => {
+  assert.equal(parseDailyHour('off'), null);
+  assert.equal(parseDailyHour('OFF'), null);
+  assert.equal(parseDailyHour('-1'), null);
+});
