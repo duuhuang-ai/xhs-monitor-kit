@@ -4,102 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const { runCollection, addProduct, STATUS } = require('../lib/collector.js');
-const { XhsProductNotFoundError } = require('../lib/xhs.js');
+const { XhsProductNotFoundError } = require('../lib/xhs.js'); // 保留：instanceof 断言用
 
-/** 内存版飞书 mock：模拟 upsert 幂等语义，记录调用计数 */
-function makeMockFeishu() {
-  const products = new Map(); // skuId → {record_id, fields}
-  const snapshots = new Map(); // 记录ID → {record_id, fields}
-  const calls = {
-    createProduct: 0,
-    updateProduct: 0,
-    createSnapshot: 0,
-    updateSnapshot: 0,
-    statusUpdates: [], // [skuId, status]
-    fetchedSkus: [],
-  };
-  const feishu = {
-    calls,
-    seedProduct(fields) {
-      const sku = fields['商品ID'];
-      if (!products.has(sku)) products.set(sku, { record_id: `recP${products.size + 1}`, fields: { ...fields } });
-    },
-    async listProducts() {
-      return [...products.values()];
-    },
-    async listSnapshots(skuId) {
-      return [...snapshots.values()].filter((r) => r.fields['商品ID'] === skuId);
-    },
-    async upsertProduct(fields) {
-      const sku = fields['商品ID'];
-      if (products.has(sku)) {
-        const row = products.get(sku);
-        row.fields = { ...row.fields, ...fields };
-        calls.updateProduct++;
-        return row.record_id;
-      }
-      const rec = `recP${products.size + 1}`;
-      products.set(sku, { record_id: rec, fields: { ...fields } });
-      calls.createProduct++;
-      return rec;
-    },
-    async upsertSnapshot(fields) {
-      const key = fields['记录ID'];
-      if (snapshots.has(key)) {
-        const row = snapshots.get(key);
-        row.fields = { ...row.fields, ...fields };
-        calls.updateSnapshot++;
-        return row.record_id;
-      }
-      const rec = `recS${snapshots.size + 1}`;
-      snapshots.set(key, { record_id: rec, fields: { ...fields } });
-      calls.createSnapshot++;
-      return rec;
-    },
-    async updateProductStatus(skuId, status) {
-      calls.statusUpdates.push([skuId, status]);
-      const row = products.get(skuId);
-      if (row) row.fields['状态'] = status;
-      return row ? row.record_id : null;
-    },
-  };
-  return feishu;
-}
-
-// parseInput 只认 [0-9a-f]{16,32} 的 hex 商品 ID——测试 ID 必须用合法形状
-const SKU1 = 'a'.repeat(24);
-const SKU2 = 'b'.repeat(24);
-const SKU_GONE = 'c'.repeat(24);
-const SKU_NETFAIL = 'd'.repeat(24);
-const SKU_CANCELLED = 'e'.repeat(24);
-const SKU_DELISTED = 'f'.repeat(24);
-const link = (sku) => `https://www.xiaohongshu.com/goods/${sku}`;
-
-function fixtureProduct(skuId) {
-  return {
-    skuId,
-    title: `商品 ${skuId.slice(0, 4)}`,
-    price: 26.8,
-    originPrice: 39.9,
-    sales: 8000,
-    shopId: 'shop1',
-    shopName: '测试店铺',
-    shopScore: 4.44,
-    shopFans: 5335,
-    shopTotalSales: 16000,
-    images: ['https://img.example/1.webp'],
-  };
-}
-
-function makeFetchImpl(overrides = {}) {
-  return async (skuId) => {
-    if (overrides.log) overrides.log.push(skuId);
-    if (skuId === SKU_GONE) throw new XhsProductNotFoundError('item not found', skuId);
-    if (skuId === SKU_NETFAIL) throw new Error('network timeout');
-    const base = overrides.products && overrides.products[skuId];
-    return base || fixtureProduct(skuId);
-  };
-}
+const {
+  SKU1, SKU2, SKU_GONE, SKU_NETFAIL, SKU_CANCELLED, SKU_DELISTED,
+  link, makeMockFeishu, makeFetchImpl, fixtureProduct,
+} = require('./helpers.js');
 
 const BASE_OPTS = { fetchProductImpl: makeFetchImpl(), intervalMs: 0, logFile: null, today: '2026-11-25' };
 

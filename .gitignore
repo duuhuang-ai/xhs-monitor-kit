@@ -5,3 +5,4 @@ logs/
 .DS_Store
 .superpowers/
 .env*
+state.json

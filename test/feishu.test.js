@@ -162,6 +162,17 @@ test('FeishuClient.assertConfigured: 缺授权码/appToken 报配置缺失', () 
 
 // ---------- 真实 API 读回归一化：Text 字段返回 [{type:'text',text}] 段数组 ----------
 
+test('FeishuClient.listRecords: 走 search 端点（真实 API 的 GET /records 返回全字符串值，search 才有正确类型）', async () => {
+  const { client, calls } = makeMockClient(
+    [{ code: 0, data: { items: [], has_more: false } }],
+    { productsTableId: 'tblP' }
+  );
+  await client.listRecords('tblP');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].opts.method, 'POST');
+  assert.match(calls[0].url, /\/tables\/tblP\/records\/search\?page_size=500$/);
+});
+
 test('FeishuClient.listSnapshots: Text 段数组归一化为字符串（真实 API 行为）', async () => {
   const { client } = makeMockClient(
     [
