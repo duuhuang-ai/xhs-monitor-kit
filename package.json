@@ -1,16 +1,15 @@
 {
   "name": "xhs-monitor-kit",
   "version": "0.1.0",
-  "description": "小红书选品监控：本地 HTML 前端 + 飞书多维表格数据库（零运行时依赖）",
   "private": true,
-  "type": "commonjs",
+  "description": "小红书选品监控：飞书多维表格承载数据 + 本地 HTML 页面管理（零依赖 Node）",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test",
     "setup": "node setup.js",
     "start": "node server.js",
-    "collect": "node bin/collect.js --once"
+    "collect": "node bin/collect.js --once",
+    "test": "node --test"
   }
 }
