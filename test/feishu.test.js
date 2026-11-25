@@ -2,28 +2,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  isTokenExpired,
   snapshotId,
   buildTablesSchema,
   productToFields,
   snapshotToFields,
+  FeishuClient,
 } = require('../lib/feishu.js');
-
-// ---------- token 过期判断 ----------
-
-test('isTokenExpired: 距过期不足 5 分钟 → 需刷新', () => {
-  const now = 1000000000;
-  assert.equal(isTokenExpired({ expire: now + 4 * 60 * 1000, token: 'x' }, now), true);
-});
-
-test('isTokenExpired: 距过期超过 5 分钟 → 不刷新', () => {
-  const now = 1000000000;
-  assert.equal(isTokenExpired({ expire: now + 6 * 60 * 1000, token: 'x' }, now), false);
-});
-
-test('isTokenExpired: 无缓存 → 需获取', () => {
-  assert.equal(isTokenExpired(null, Date.now()), true);
-});
 
 // ---------- 记录 ID ----------
 
@@ -132,4 +116,45 @@ test('snapshotToFields: 快照 → bitable fields（采集日期为文本 YYYY-M
   assert.equal(fields['价格'], 26.8);
   assert.equal(fields['销量'], 7396);
   assert.equal(fields['销量变化'], 286);
+});
+
+// ---------- 授权码鉴权（PersonalBaseToken，静态 Bearer） ----------
+
+function makeMockClient(responses = []) {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url, opts });
+    const next = responses.shift() || { code: 0, data: {} };
+    return {
+      ok: true,
+      json: async () => next,
+    };
+  };
+  const client = new FeishuClient({
+    baseAppToken: 'appToken123',
+    personalBaseToken: 'pbToken456',
+    fetchImpl,
+  });
+  return { client, calls };
+}
+
+test('FeishuClient.api: 走 base-api.feishu.cn + Bearer 授权码', async () => {
+  const { client, calls } = makeMockClient([{ code: 0, data: { items: [] } }]);
+  await client.api('GET', '/tables?page_size=100');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://base-api.feishu.cn/open-apis/bitable/v1/apps/appToken123/tables?page_size=100');
+  assert.equal(calls[0].opts.headers.Authorization, 'Bearer pbToken456');
+});
+
+test('FeishuClient.api: 非零 code 抛错并带 feishuCode', async () => {
+  const { client } = makeMockClient([{ code: 1254301, msg: 'token invalid' }]);
+  await assert.rejects(
+    () => client.api('GET', '/tables'),
+    (err) => err.feishuCode === 1254301 && /token invalid/.test(err.message)
+  );
+});
+
+test('FeishuClient.assertConfigured: 缺授权码/appToken 报配置缺失', () => {
+  const client = new FeishuClient({});
+  assert.throws(() => client.assertConfigured(), /PERSONAL_BASE_TOKEN/);
 });
