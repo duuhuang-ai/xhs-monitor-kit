@@ -25,6 +25,10 @@
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
         多维表格
       </a>
+      <button class="btn btn-ghost btn-bell" id="btn-alert" title="销量提醒">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span>销量提醒</span>
+      </button>
       <button class="btn btn-ghost" id="btn-collect">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
         <span>立即采集</span>
@@ -38,23 +42,27 @@
 </header>
 
 <main class="wrap">
-  <!-- ============ 概览 ============ -->
-  <section class="stats" aria-label="概览">
-    <div class="stat">
+  <!-- ============ 分类条：概览与过滤二合一 ============ -->
+  <section class="cats" aria-label="分类">
+    <button class="cat on" data-cat="all" type="button">
       <span class="stat-label">监控中的商品</span>
-      <span class="stat-figure" id="stat-monitoring">–</span>
-      <span class="stat-note" id="stat-total">–</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">最近新增销量</span>
-      <span class="stat-figure" id="stat-delta">–</span>
-      <span class="stat-note">较上一次采集</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">预估近 30 天销售额</span>
-      <span class="stat-figure" id="stat-revenue">–</span>
-      <span class="stat-note">近 30 天增量 × 当前价格</span>
-    </div>
+      <span class="stat-figure num" id="cat-monitoring">–</span>
+      <span class="stat-note" id="cat-total">–</span>
+    </button>
+    <button class="cat" data-cat="lowFan" type="button" title="粉丝 1~999 且总销量 ≥ 3×粉丝">
+      <span class="stat-label">低粉爆款</span>
+      <span class="stat-figure num" id="cat-lowfan">–</span>
+      <span class="stat-note">粉丝 1~999 · 销量 ≥ 3×粉丝</span>
+    </button>
+    <button class="cat" data-cat="rising" type="button" title="近 14 天较前 14 天增长 >10% 且日均 >5">
+      <span class="stat-label">销量飙升</span>
+      <span class="stat-figure num" id="cat-rising">–</span>
+      <span class="stat-note">近 14 天 ↑10% · 日均 > 5</span>
+    </button>
+    <a class="link cat-rules" href="#" id="btn-rules">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      分类规则
+    </a>
   </section>
 
   <!-- ============ 工具条 ============ -->
@@ -66,8 +74,7 @@
     </label>
     <label class="sort">排序
       <select id="sort">
-        <option value="recent">最近新增</option>
-        <option value="d7">近 7 天</option>
+        <option value="d7" selected>近 7 天</option>
         <option value="d30">近 30 天</option>
         <option value="sales">商品销量</option>
         <option value="avg">日均销量</option>
@@ -81,7 +88,7 @@
   <section class="table-card">
     <table class="ledger">
       <colgroup>
-        <col class="c-info"><col class="c-trend"><col class="c-sales"><col class="c-delta"><col class="c-avg">
+        <col class="c-info"><col class="c-trend"><col class="c-sales"><col class="c-avg">
         <col class="c-d7"><col class="c-d14"><col class="c-d30"><col class="c-shop"><col class="c-ops">
       </colgroup>
       <thead>
@@ -89,7 +96,6 @@
           <th class="c-info">商品</th>
           <th class="c-trend">销量趋势</th>
           <th class="num c-sales">商品销量</th>
-          <th class="num c-delta">最近新增</th>
           <th class="num c-avg">日均销量</th>
           <th class="num c-d7">近 7 天</th>
           <th class="num c-d14">近 14 天</th>
@@ -197,6 +203,102 @@
       </a>
       <button class="btn btn-ghost" data-close>关闭</button>
       <button class="btn btn-danger" id="t-cancel">取消监控</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ============ 销量提醒设置 ============ -->
+<div class="modal" id="alert-modal" hidden>
+  <div class="modal-mask" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="alert-title">
+    <header class="modal-head">
+      <h2 id="alert-title">销量提醒</h2>
+      <button class="icon-btn" data-close aria-label="关闭">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <div class="f-row">
+        <div class="f-head">
+          <label>开启销量阈值提醒</label>
+          <button class="switch" id="alert-on" role="switch" aria-checked="false" type="button" aria-label="开启销量阈值提醒"></button>
+        </div>
+        <p class="f-note">数据更新后判断，保存后生效</p>
+      </div>
+      <div class="f-row is-dim" id="f-webhook">
+        <label for="alert-webhook">飞书机器人 Webhook</label>
+        <div class="f-inline">
+          <input class="f-input" id="alert-webhook" type="password" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…" spellcheck="false">
+          <a class="link" href="https://yulu-tech.feishu.cn/docx/CIJydfDCOoYFnDxQvijcadQlnxg" target="_blank" rel="noopener" title="飞书群机器人配置教程">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+            教程
+          </a>
+        </div>
+      </div>
+      <div class="f-row is-dim" id="f-cond">
+        <label>提醒条件</label>
+        <div class="f-inline">
+          <span class="f-select">
+            <select id="alert-metric">
+              <option value="yesterdaySales">昨日销量</option>
+              <option value="dailyAvg">日均增量</option>
+              <option value="growth7d" selected>近 7 天增量</option>
+              <option value="growth14d">近 14 天增量</option>
+              <option value="growth30d">近 30 天增量</option>
+            </select>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+          <span class="f-word">达到</span>
+          <input class="f-input f-num" id="alert-threshold" type="number" min="1" step="1" value="300">
+          <span class="f-word">件</span>
+        </div>
+        <p class="f-note">一次仅设置一个条件；跨过阈值提醒一次，回落到阈值下方后重新计数</p>
+      </div>
+      <div class="f-row">
+        <label>推送到飞书群的消息样式</label>
+        <div class="msg-demo">
+          <p class="msg-title">销量提醒</p>
+          <p class="msg-line">商品：<a class="msg-link" href="#" onclick="return false">夏季防晒冰袖女款</a></p>
+          <p class="msg-line">触发条件：<span id="msg-cond">近 7 天增量达到 300</span></p>
+          <p class="msg-line">当前近 7 天增量：<b class="msg-val" id="msg-val">386</b></p>
+          <p class="msg-sub">日均增量 55 · 近 14 天增量 720 · 近 30 天增量 1580</p>
+        </div>
+      </div>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn btn-ghost" id="alert-test">发送测试</button>
+      <button class="btn btn-primary" id="alert-save">保存</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ============ 分类规则 ============ -->
+<div class="modal" id="rules-modal" hidden>
+  <div class="modal-mask" data-close></div>
+  <div class="modal-card modal-rules" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <header class="modal-head">
+      <h2 id="rules-title">分类规则</h2>
+      <button class="icon-btn" data-close aria-label="关闭">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <dl class="rules">
+        <div>
+          <dt>低粉爆款</dt>
+          <dd>店铺粉丝数 1~999，且商品总销量 ≥ 粉丝数 × 3。</dd>
+          <dd class="rule-eg">例：粉丝 386 · 已售 2100 → 命中；粉丝 300 · 已售 850（差 50）→ 不命中</dd>
+        </div>
+        <div>
+          <dt>销量飙升</dt>
+          <dd>最近 14 天销量较前 14 天增长超过 10%，且最近 14 天日均销量超过 5 件；需监控满 28 天后参与判断。</dd>
+          <dd class="rule-eg">例：前 14 天 +320 → 近 14 天 +370（+15.6%）· 日均 26.4 → 命中</dd>
+        </div>
+      </dl>
+      <p class="rule-note">同一商品可同时命中两个分类；已下架、已取消、采集失败的商品不参与分类。口径与超级薯选品库一致。</p>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn btn-primary" data-close>知道了</button>
     </footer>
   </div>
 </div>

@@ -54,15 +54,16 @@ function fmtNext(iso) {
 const state = {
   products: [],
   query: '',
-  sort: 'recent',
+  sort: 'd7',
+  cat: 'all',
   page: 1,
   pageSize: 10,
   status: null,
   collecting: false,
+  alerts: null,
 };
 
 const SORTERS = {
-  recent: (a, b) => num(b['最近新增']) - num(a['最近新增']),
   d7: (a, b) => num(b['近7天增量']) - num(a['近7天增量']),
   d30: (a, b) => num(b['近30天增量']) - num(a['近30天增量']),
   sales: (a, b) => num(b['最新销量']) - num(a['最新销量']),
@@ -130,29 +131,28 @@ function renderStatus() {
 function render() {
   const q = state.query.trim().toLowerCase();
   const rows = state.products
+    .filter((p) => state.cat === 'all' || (state.cat === 'lowFan' ? p.lowFanHit : p.risingHit))
     .filter((p) => !q
       || String(p['标题'] || '').toLowerCase().includes(q)
       || String(p['店铺名'] || '').toLowerCase().includes(q)
       || String(p['商品ID'] || '').toLowerCase().includes(q))
-    .sort(SORTERS[state.sort] || SORTERS.recent);
+    .sort(SORTERS[state.sort] || SORTERS.d7);
 
-  /* 概览 */
+  /* 分类条：监控中计数 + 两分类命中数（非监控中不参与） */
   const monitoring = state.products.filter((p) => p['状态'] === '监控中');
-  const totalRecent = monitoring.reduce((sum, p) => sum + numOf(p['最近新增']), 0);
-  const totalRevenue = monitoring.reduce((sum, p) => sum + numOf(p['近30天增量']) * numOf(p['价格']), 0);
-  setStat('#stat-monitoring', fmtInt(monitoring.length), false);
-  $('#stat-total').textContent = monitoring.length === state.products.length ? '' : `共 ${state.products.length} 件商品`;
-  setStat('#stat-delta', '+' + fmtCn(totalRecent), totalRecent > 0);
-  setStat('#stat-revenue', '¥' + fmtCn(Math.round(totalRevenue)), totalRevenue > 0);
+  $('#cat-monitoring').textContent = String(monitoring.length);
+  $('#cat-total').textContent = monitoring.length === state.products.length ? '' : `共 ${state.products.length} 件`;
+  $('#cat-lowfan').textContent = String(state.products.filter((p) => p.lowFanHit).length);
+  $('#cat-rising').textContent = String(state.products.filter((p) => p.risingHit).length);
 
   /* 表体 */
   const total = rows.length;
   const pages = Math.max(1, Math.ceil(total / state.pageSize));
   if (state.page > pages) state.page = pages;
   const slice = rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
-  $('#tbody').innerHTML = slice.length
-    ? slice.map(rowHtml).join('')
-    : `<tr class="is-blank"><td colspan="10" class="no-match">没有找到「${esc(state.query.trim())}」相关的商品</td></tr>`;
+  $('#tbody').innerHTML = state.products.length === 0
+    ? ''
+    : (slice.length ? slice.map(rowHtml).join('') : emptyHtml());
 
   $('#empty').hidden = state.products.length !== 0;
   $('#pager').hidden = total === 0 || pages <= 1;
@@ -163,10 +163,14 @@ function render() {
   }
 }
 
-function setStat(sel, text, up) {
-  const el = $(sel);
-  el.textContent = text;
-  el.classList.toggle('up', !!up);
+/* 分类空态：给出规则提示，而不是干巴巴一句「没有」 */
+function emptyHtml() {
+  const text = state.cat === 'lowFan'
+    ? '暂无「低粉爆款」命中商品<span class="rule">规则：粉丝 1~999 且总销量 ≥ 3×粉丝</span>'
+    : state.cat === 'rising'
+      ? '暂无「销量飙升」命中商品<span class="rule">规则：近 14 天较前 14 天 +10% 以上且日均 > 5 · 监控满 28 天后参与判断</span>'
+      : `没有找到「${esc(state.query.trim())}」相关的商品`;
+  return `<tr class="is-blank"><td colspan="9" class="no-match">${text}</td></tr>`;
 }
 
 function statusMark(status) {
@@ -174,6 +178,14 @@ function statusMark(status) {
   if (status === '采集失败') return '<i class="dot dot-warn"></i><span class="st warn">采集失败</span>';
   if (status === '已下架') return '<i class="dot dot-idle"></i><span class="st">已下架</span>';
   return '<i class="dot dot-idle"></i><span class="st">已取消</span>';
+}
+
+/* 分类徽章：跟随行内展示，不打断标题 */
+function badges(p) {
+  let out = '';
+  if (p.lowFanHit) out += '<span class="badge">低粉爆款</span>';
+  if (p.risingHit) out += '<span class="badge">销量飙升</span>';
+  return out;
 }
 
 function rowHtml(p) {
@@ -185,15 +197,16 @@ function rowHtml(p) {
   const noData = !(Array.isArray(p.sparkline30d) && p.sparkline30d.length >= 2);
   return `<tr class="${status === '监控中' ? '' : 'is-off'}" tabindex="0" data-sku="${sku}" aria-label="查看 ${title} 的销量趋势">
     <td class="c-info"><div class="prod">
-      ${p['商品图'] ? `<img class="prod-img" src="${esc(p['商品图'])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+      ${p['商品图']
+        ? `<img class="prod-img" src="${esc(p['商品图'])}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+        : `<span class="prod-img" aria-hidden="true">${esc(String(p['标题'] || '选').slice(0, 1))}</span>`}
       <div class="prod-text">
-        <div class="prod-line">${statusMark(status)}<a class="prod-title" href="${link}" target="_blank" rel="noopener" title="${title}">${title}</a></div>
+        <div class="prod-line">${statusMark(status)}<a class="prod-title" href="${link}" target="_blank" rel="noopener" title="${title}">${title}</a>${badges(p)}</div>
         <div class="prod-line"><span class="prod-price">${fmtPrice(p['价格'])}</span>${p['原价'] != null ? `<s class="prod-origin">${fmtPrice(p['原价'])}</s>` : ''}<span class="prod-time">${p['最近更新'] ? relTime(p['最近更新']) + '更新' : ''}</span></div>
       </div>
     </div></td>
     <td class="c-trend">${sparkline(p.sparkline30d)}</td>
     <td class="num c-sales">${fmtInt(p['最新销量'])}</td>
-    <td class="num c-delta">${noData ? '<span class="na">—</span>' : `<span class="cell-2">${deltaCell(p['最近新增'], p['最近新增区间'])}${numOf(p['新增销量占比']) > 0 ? `<span class="sub">占比 ${fmtPct(p['新增销量占比'])}</span>` : ''}</span>`}</td>
     <td class="num c-avg">${noData ? '<span class="na">—</span>' : fmtAvg(p['日均销量'])}</td>
     <td class="num c-d7">${noData ? '<span class="na">—</span>' : deltaCell(p['近7天增量'])}</td>
     <td class="num c-d14">${noData ? '<span class="na">—</span>' : deltaCell(p['近14天增量'])}</td>
@@ -242,7 +255,21 @@ function sparkline(data) {
   </svg>`;
 }
 
-/* ---------- 事件：表级 ---------- */
+/* ---------- 分类条 ---------- */
+document.querySelectorAll('.cat').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.cat = btn.dataset.cat;
+    state.page = 1;
+    document.querySelectorAll('.cat').forEach((b) => b.classList.toggle('on', b === btn));
+    render();
+  });
+});
+$('#btn-rules').addEventListener('click', (e) => {
+  e.preventDefault();
+  openModal($('#rules-modal'));
+});
+
+/* ---------- 工具条 ---------- */
 $('#search').addEventListener('input', (e) => {
   state.query = e.target.value;
   state.page = 1;
@@ -288,9 +315,15 @@ $('#btn-collect').addEventListener('click', async () => {
     const r = await api('POST', '/api/collect');
     const ok = r.okCount || 0;
     const failed = r.failedCount || 0;
-    if (failed > 0) toast(`采集完成：${ok} 件成功，${failed} 件失败`, true);
-    else if (ok === 0) toast('没有监控中的商品');
-    else toast(`已更新 ${ok} 件商品的销量`);
+    const sent = r.alertsSent || 0;
+    let msg;
+    let isErr = false;
+    if (failed > 0) { msg = `采集完成：${ok} 件成功，${failed} 件失败`; isErr = true; }
+    else if (ok === 0) msg = '没有监控中的商品';
+    else msg = `已更新 ${ok} 件商品的销量`;
+    if (sent > 0) msg += `，已发送 ${sent} 条销量提醒`;
+    if ((r.alertsFailed || 0) > 0) { msg += `，${r.alertsFailed} 条提醒未送达（下轮采集自动重试）`; isErr = true; }
+    toast(msg, isErr);
     await Promise.all([loadProducts(), loadStatus()]);
   } catch (err) {
     toast(err.message, true);
@@ -492,14 +525,12 @@ function fillTrendHead(p, data) {
 
 function renderTrendKpis(p) {
   const k = (trend.data && trend.data.kpis) || {};
-  const revenue = Math.round(numOf(k.delta30d) * numOf(p['价格']));
   const items = [
     ['日均销量', fmtAvg(k.dailyAvg), null],
     ['近 7 天增量', deltaText(k.delta7d), k.delta7d],
     ['近 14 天增量', deltaText(k.delta14d), k.delta14d],
     ['近 30 天增量', deltaText(k.delta30d), k.delta30d],
     ['累计增幅', fmtPct(k.totalGrowthPct), k.totalGrowthPct],
-    ['预估近 30 天销售额', '¥' + fmtCn(revenue), k.delta30d],
   ];
   $('#t-kpis').innerHTML = items.map(([label, val, dir]) => {
     const cls = typeof dir === 'number' ? (dir > 0 ? 'up' : dir < 0 ? 'down' : '') : '';
@@ -642,12 +673,130 @@ function toast(msg, isErr) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
 }
 
+/* ---------- 销量提醒 ---------- */
+const METRIC_LABEL = {
+  yesterdaySales: '昨日销量',
+  dailyAvg: '日均增量',
+  growth7d: '近 7 天增量',
+  growth14d: '近 14 天增量',
+  growth30d: '近 30 天增量',
+};
+/* 消息预览的示例数值（对齐官方教程示例） */
+const METRIC_EXAMPLE = {
+  yesterdaySales: 61,
+  dailyAvg: 55,
+  growth7d: 386,
+  growth14d: 720,
+  growth30d: 1580,
+};
+
+function syncBell() {
+  $('#btn-alert').classList.toggle('is-on', !!(state.alerts && state.alerts.enabled));
+}
+
+function syncAlertForm() {
+  const s = state.alerts || {};
+  const on = !!(s.enabled);
+  $('#alert-on').classList.toggle('on', on);
+  $('#alert-on').setAttribute('aria-checked', on ? 'true' : 'false');
+  $('#f-webhook').classList.toggle('is-dim', !on);
+  $('#f-cond').classList.toggle('is-dim', !on);
+  $('#alert-webhook').value = s.webhookUrl || '';
+  $('#alert-metric').value = s.metric || 'growth7d';
+  $('#alert-threshold').value = s.threshold != null ? s.threshold : 300;
+}
+
+/* 消息预览随指标 + 阈值联动 */
+function syncMsg() {
+  const metric = $('#alert-metric').value;
+  const threshold = numOf($('#alert-threshold').value) || 0;
+  const label = METRIC_LABEL[metric] || '近 7 天增量';
+  $('#msg-cond').textContent = `${label}达到 ${threshold || '—'}`;
+  const valEl = $('#msg-val');
+  valEl.textContent = String(METRIC_EXAMPLE[metric] || 0);
+  valEl.parentElement.firstChild.textContent = `当前${label}：`;
+}
+
+$('#btn-alert').addEventListener('click', async () => {
+  openModal($('#alert-modal'), '#alert-on');
+  try {
+    const r = await api('GET', '/api/alerts/settings');
+    state.alerts = r.settings || null;
+    syncAlertForm();
+    syncMsg();
+    syncBell();
+  } catch (err) {
+    toast('提醒设置加载失败：' + err.message, true);
+  }
+});
+
+$('#alert-on').addEventListener('click', () => {
+  const on = !$('#alert-on').classList.contains('on');
+  $('#alert-on').classList.toggle('on', on);
+  $('#alert-on').setAttribute('aria-checked', on ? 'true' : 'false');
+  $('#f-webhook').classList.toggle('is-dim', !on);
+  $('#f-cond').classList.toggle('is-dim', !on);
+});
+
+$('#alert-metric').addEventListener('change', syncMsg);
+$('#alert-threshold').addEventListener('input', syncMsg);
+
+$('#alert-save').addEventListener('click', async () => {
+  const enabled = $('#alert-on').classList.contains('on');
+  const body = {
+    enabled,
+    webhookUrl: $('#alert-webhook').value.trim(),
+    metric: $('#alert-metric').value,
+    threshold: numOf($('#alert-threshold').value),
+  };
+  const btn = $('#alert-save');
+  btn.disabled = true;
+  btn.textContent = '保存中…';
+  try {
+    const r = await api('PUT', '/api/alerts/settings', body);
+    state.alerts = r.settings;
+    syncBell();
+    toast('提醒设置已保存' + (r.settings.enabled ? '' : '（已关闭）'));
+    closeModal($('#alert-modal'));
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '保存';
+  }
+});
+
+$('#alert-test').addEventListener('click', async () => {
+  const url = $('#alert-webhook').value.trim();
+  if (!url) { toast('请先填写 Webhook 地址', true); $('#alert-webhook').focus(); return; }
+  const btn = $('#alert-test');
+  btn.disabled = true;
+  btn.textContent = '发送中…';
+  try {
+    await api('POST', '/api/alerts/test', { webhookUrl: url });
+    toast('测试消息已发送，请到飞书群查收');
+  } catch (err) {
+    toast('发送失败：' + err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '发送测试';
+  }
+});
+
 /* ---------- 启动 ---------- */
 (async function init() {
   try {
-    await Promise.all([loadStatus(), loadProducts()]);
+    await Promise.all([loadStatus(), loadProducts(), loadAlertsSettings()]);
   } catch (err) {
     toast('加载失败：' + err.message, true);
   }
   setInterval(loadStatus, 60e3);
 })();
+
+async function loadAlertsSettings() {
+  try {
+    const r = await api('GET', '/api/alerts/settings');
+    state.alerts = r.settings || null;
+    syncBell();
+  } catch { /* 铃铛状态静默降级 */ }
+}
