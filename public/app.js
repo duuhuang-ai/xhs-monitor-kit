@@ -706,15 +706,14 @@ function syncAlertForm() {
   $('#alert-threshold').value = s.threshold != null ? s.threshold : 300;
 }
 
-/* 消息预览随指标 + 阈值联动 */
+/* 消息预览随指标 + 阈值联动（与飞书卡片推送同构） */
 function syncMsg() {
   const metric = $('#alert-metric').value;
   const threshold = numOf($('#alert-threshold').value) || 0;
   const label = METRIC_LABEL[metric] || '近 7 天增量';
   $('#msg-cond').textContent = `${label}达到 ${threshold || '—'}`;
-  const valEl = $('#msg-val');
-  valEl.textContent = String(METRIC_EXAMPLE[metric] || 0);
-  valEl.parentElement.firstChild.textContent = `当前${label}：`;
+  $('#msg-cur').textContent = `当前${label}`;
+  $('#msg-val').textContent = String(METRIC_EXAMPLE[metric] || 0);
 }
 
 $('#btn-alert').addEventListener('click', async () => {

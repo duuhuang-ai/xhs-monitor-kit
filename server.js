@@ -20,7 +20,7 @@ const { getProductsView, getHistory } = require('./lib/store.js');
 const {
   loadAlerts,
   updateSettings,
-  buildTestMessage,
+  buildTestCard,
   sendWebhook,
   evaluateAfterCollect,
   DEFAULT_ALERTS_FILE,
@@ -316,7 +316,7 @@ async function startServer(opts = {}) {
           return sendJson(res, 400, { error: '请先填写 Webhook 地址（或保存设置）' });
         }
         try {
-          await sendWebhook(url, buildTestMessage(settings), opts.alertsFetchImpl || fetch);
+          await sendWebhook(url, buildTestCard(settings), opts.alertsFetchImpl || fetch);
           return sendJson(res, 200, { ok: true });
         } catch (err) {
           return sendJson(res, 200, { ok: false, error: err.message });

@@ -256,12 +256,18 @@
       </div>
       <div class="f-row">
         <label>推送到飞书群的消息样式</label>
-        <div class="msg-demo">
-          <p class="msg-title">销量提醒</p>
-          <p class="msg-line">商品：<a class="msg-link" href="#" onclick="return false">夏季防晒冰袖女款</a></p>
-          <p class="msg-line">触发条件：<span id="msg-cond">近 7 天增量达到 300</span></p>
-          <p class="msg-line">当前近 7 天增量：<b class="msg-val" id="msg-val">386</b></p>
-          <p class="msg-sub">日均增量 55 · 近 14 天增量 720 · 近 30 天增量 1580</p>
+        <div class="msg-demo" aria-label="飞书消息卡片预览">
+          <div class="msg-head">
+            <p class="msg-title">销量提醒</p>
+            <p class="msg-subtitle">夏季防晒冰袖女款</p>
+          </div>
+          <div class="msg-body">
+            <p class="msg-line"><b>触发条件</b>　<span id="msg-cond">近 7 天增量达到 300</span> 件</p>
+            <p class="msg-line"><b id="msg-cur">当前近 7 天增量</b>　<b class="msg-val" id="msg-val">386</b> 件</p>
+            <p class="msg-sub">日均增量 55 · 近 14 天增量 720 · 近 30 天增量 1580</p>
+            <a class="msg-btn" href="#" onclick="return false">查看商品</a>
+            <p class="msg-foot">来自 小红书选品监控台</p>
+          </div>
         </div>
       </div>
     </div>

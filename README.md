@@ -16,7 +16,7 @@
 - **每日采集**：每天定时抓取每个商品的 销量 / 价格 / 到手价 / 店铺已售 / 粉丝 / 评分，写入多维表格「采集记录」表，并重算商品行的 KPI（日均销量、近 7/14/30 天增量、累计增幅）。
 - **本地页面**：`http://localhost:5666` 查看与管理的账本式页面——商品列表、迷你趋势图、添加弹窗、销量趋势大图（指标×时间范围可切换）、历史记录表、取消监控。
 - **选品分类**：列表顶部分类条「低粉爆款 / 销量飙升」一键过滤（口径与超级薯选品库一致：低粉爆款=粉丝 1~999 且总销量≥3×粉丝；销量飙升=近 14 天较前 14 天增长>10% 且日均>5），命中商品行内带徽章，点「分类规则」看完整说明。
-- **销量提醒**：配置飞书群机器人 Webhook + 一个阈值条件（昨日销量 / 日均增量 / 近 7/14/30 天增量达到 N 件），每轮采集后自动评估并推送飞书群；跨过阈值只发一次、回落再跨过重发，可发测试消息验证配置。
+- **销量提醒**：配置飞书群机器人 Webhook + 一个阈值条件（昨日销量 / 日均增量 / 近 7/14/30 天增量达到 N 件），每轮采集后自动评估并以飞书消息卡片（含「查看商品」按钮）推送到群；跨过阈值只发一次、回落再跨过重发，可发测试消息验证配置。
 - **数据在你自己手里**：所有数据存在你自己的飞书多维表格里，页面和采集程序都在你本机跑，不经过任何第三方服务器。
 
 ![添加商品](docs/img/add-dialog.png)
@@ -119,7 +119,7 @@ node server.js        # 或 npm start
 
 1. 飞书群里：右上角「设置」→「群机器人」→「添加机器人」→「自定义机器人」，复制 Webhook 地址（形如 `https://open.feishu.cn/open-apis/bot/v2/hook/xxxx`）。[官方图文教程](https://yulu-tech.feishu.cn/docx/CIJydfDCOoYFnDxQvijcadQlnxg)
 2. 页面右上角「销量提醒」铃铛 → 开启开关、粘贴 Webhook、选一个条件（昨日销量 / 日均增量 / 近 7/14/30 天增量达到 N 件）→ 先「发送测试」到群里确认能收到 →「保存」。
-3. 之后每轮每日采集（或手动「立即采集」）完成时自动评估：命中条件的商品各发一条飞书消息，含商品链接、触发条件、当前值和日均/近 14/近 30 天增量。
+3. 之后每轮每日采集（或手动「立即采集」）完成时自动评估：命中条件的商品各发一条飞书**消息卡片**——红色题头「销量提醒」+ 商品名，正文展示触发条件、当前值（红字）、日均 / 近 14 / 近 30 天增量，附「查看商品」按钮直达商品页；会话列表里还有一行摘要预览。测试消息同为卡片样式。
 
 去重语义：跨过阈值只发一次，回落到阈值下方后重新计数，再次跨过会再发；发送失败下轮自动重试。设置保存在本地 `alerts.json`（已 gitignore），多维表格结构不变。
 
@@ -134,7 +134,7 @@ node server.js        # 或 npm start
 | setup 报「这是 /wiki/ 链接」 | 按「第 1 步」从**云盘**新建 Base，用 `/base/` 链接 |
 | 页面打不开 | server 没启动，或端口被占（改 `.env` 里 `PORT` 重启） |
 | 采集连续「采集失败」 | 通常是网络问题或上游接口变动。先 `node bin/collect.js --once` 看报错；若小红书接口结构变了，改 `lib/xhs.js`（全项目唯一对接小红书的文件），提 issue/PR 一起修 |
-| 提醒测试收不到 | 检查 Webhook 是否复制完整（`hook/` 后整串）；测试消息在「发送测试」时用的是输入框当前的地址，保存后才写进设置；群机器人若开了关键词校验，消息需包含关键词 |
+| 提醒测试收不到 | 检查 Webhook 是否复制完整（`hook/` 后整串）；测试消息在「发送测试」时用的是输入框当前的地址，保存后才写进设置；群机器人若开了关键词校验，消息需包含关键词；提醒为消息卡片（卡片 2.0），客户端过旧收不到时升级飞书 |
 | 想看原始采集日志 | `logs/collect-YYYY-MM-DD.log` |
 
 ## 环境变量参考（.env）
@@ -167,7 +167,7 @@ node --test        # 114 个用例：解析/KPI/分类/提醒/飞书映射/采�
 
 ## English quick look
 
-**xhs-monitor-kit** — a Xiaohongshu product-sales monitor with a Feishu Bitable database and a local web UI. Paste product links (goods links only), and a daily job records each item's sales / price / shop stats into *your own* Bitable; a ledger-style local page shows category tabs (low-fan hits / rising sellers, same criteria as the Shu selection library), sparklines, deltas, KPI cards and a full trend chart per product. Optional sales alerts push to a Feishu group via a custom-bot webhook when a threshold (yesterday sales / daily avg / 7/14/30-day growth) is crossed — once per crossing, re-armed after falling back below. Zero npm dependencies — plain Node ≥18.
+**xhs-monitor-kit** — a Xiaohongshu product-sales monitor with a Feishu Bitable database and a local web UI. Paste product links (goods links only), and a daily job records each item's sales / price / shop stats into *your own* Bitable; a ledger-style local page shows category tabs (low-fan hits / rising sellers, same criteria as the Shu selection library), sparklines, deltas, KPI cards and a full trend chart per product. Optional sales alerts push to a Feishu group as interactive cards (with a "view product" button) via a custom-bot webhook when a threshold (yesterday sales / daily avg / 7/14/30-day growth) is crossed — once per crossing, re-armed after falling back below. Zero npm dependencies — plain Node ≥18.
 
 Quick start: create an empty Bitable **from the Drive page** (must yield a `/base/...` URL) → get a personal base token via the Bitable 「插件 → 获取授权码」 panel → `node setup.js` (paste link + token; it builds both tables and writes `.env`) → `node server.js` → open `http://localhost:5666`.
 

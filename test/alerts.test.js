@@ -13,8 +13,8 @@ const {
   saveAlerts,
   metricValue,
   isHit,
-  buildMessage,
-  buildTestMessage,
+  buildCard,
+  buildTestCard,
   sendWebhook,
   runAlerts,
   evaluateAfterCollect,
@@ -131,33 +131,54 @@ test('metricValue/isHit: 达标语义（≥ 阈值）、状态门槛、字段缺
   assert.equal(isHit(PF(), SET({ enabled: false })), null);
 });
 
-test('buildMessage: 教程示例格式（商品/触发条件/当前值/日均·14·30）', () => {
-  const msg = buildMessage(PF(), SET(), 430);
-  const lines = msg.split('\n');
-  assert.equal(lines[0], '【销量提醒】');
-  assert.equal(lines[1], '商品：夏季防晒冰袖女款');
-  assert.equal(lines[2], `链接：https://www.xiaohongshu.com/goods/${SKU}`);
-  assert.equal(lines[3], '触发条件：近 7 天增量达到 300');
-  assert.equal(lines[4], '当前近 7 天增量：430');
-  assert.equal(lines[5], '日均增量：55');
-  assert.equal(lines[6], '近 14 天增量：720');
-  assert.equal(lines[7], '近 30 天增量：1580');
+test('buildCard: 卡片 2.0 结构（红头销量提醒/商品副标题/触发条件与当前值/辅助指标/按钮/落款）', () => {
+  const card = buildCard(PF(), SET(), 430);
+  assert.equal(card.schema, '2.0');
+  assert.equal(card.header.title.content, '销量提醒');
+  assert.equal(card.header.subtitle.content, '夏季防晒冰袖女款');
+  assert.equal(card.header.template, 'red');
+  assert.equal(card.config.summary.content, '夏季防晒冰袖女款：近 7 天增量 430 ≥ 300 件');
+
+  const [main, hr, sub, btn, foot] = card.body.elements;
+  assert.equal(main.tag, 'markdown');
+  assert.equal(
+    main.content,
+    "**触发条件**　近 7 天增量达到 300 件\n**当前近 7 天增量**　<font color='red'>430</font> 件"
+  );
+  assert.equal(hr.tag, 'hr');
+  assert.equal(sub.text_size, 'notation');
+  assert.equal(sub.content, '日均增量 55 · 近 14 天增量 720 · 近 30 天增量 1580');
+  assert.equal(btn.tag, 'button');
+  assert.equal(btn.type, 'danger_filled');
+  assert.equal(btn.width, 'fill');
+  assert.equal(btn.behaviors[0].type, 'open_url');
+  assert.equal(btn.behaviors[0].default_url, `https://www.xiaohongshu.com/goods/${SKU}`);
+  assert.equal(foot.content, '来自 小红书选品监控台');
 });
 
-test('buildMessage: 字段缺失 → 占位 —；缺链接时按商品ID补 GOODS_LINK', () => {
-  const fields = PF({ 标题: 'X', 商品链接: '', 日均销量: undefined, 近14天增量: undefined, 近30天增量: undefined });
-  const msg = buildMessage(fields, SET({ metric: 'dailyAvg', threshold: 50 }), 55);
-  assert.match(msg, /链接：https:\/\/www\.xiaohongshu\.com\/goods-detail\//);
-  assert.match(msg, /日均增量：55/);
-  assert.match(msg, /近 14 天增量：—/);
-  assert.match(msg, /近 30 天增量：—/);
+test('buildCard: 字段缺失 → 占位 —；缺链接按商品ID补 goods-detail；无链接不放按钮', () => {
+  const fields = PF({ 标题: 'X', 商品链接: '', 近14天增量: undefined, 近30天增量: undefined });
+  const card = buildCard(fields, SET({ metric: 'dailyAvg', threshold: 50 }), 55);
+  assert.equal(card.header.subtitle.content, 'X');
+  const sub = card.body.elements.find((e) => e.text_size === 'notation');
+  assert.match(sub.content, /日均增量 55/);
+  assert.match(sub.content, /近 14 天增量 —/);
+  assert.match(sub.content, /近 30 天增量 —/);
+  const btn = card.body.elements.find((e) => e.tag === 'button');
+  assert.match(btn.behaviors[0].default_url, /https:\/\/www\.xiaohongshu\.com\/goods-detail\//);
+
+  const noLink = buildCard(PF({ 商品链接: '', 商品ID: undefined }), SET(), 430);
+  assert.equal(noLink.body.elements.filter((e) => e.tag === 'button').length, 0, '无链接 → 不放按钮');
+  assert.ok(noLink.body.elements.length >= 4, '其余元素保留');
 });
 
-test('buildTestMessage: 含连通性说明与当前设置', () => {
-  const msg = buildTestMessage(SET());
-  assert.match(msg, /测试消息/);
-  assert.match(msg, /Webhook/);
-  assert.match(msg, /近 7 天增量达到 300/);
+test('buildTestCard: 含连通性说明与当前设置', () => {
+  const card = buildTestCard(SET());
+  assert.equal(card.schema, '2.0');
+  assert.equal(card.header.title.content, '销量提醒 · 测试');
+  const text = JSON.stringify(card);
+  assert.match(text, /Webhook 连通性验证/);
+  assert.match(text, /近 7 天增量达到 300/);
 });
 
 // ---------- 发送 ----------
@@ -167,13 +188,13 @@ function okFetch() {
 }
 
 test('sendWebhook: 飞书 code=0 → 成功；非 0 → 抛错带 msg；网络异常 → 抛错', async () => {
-  await sendWebhook(HOOK, 'x', okFetch());
+  await sendWebhook(HOOK, buildTestCard(SET()), okFetch());
 
   const failFetch = async () => ({ status: 200, json: async () => ({ code: 19001, msg: 'sign match fail' }) });
-  await assert.rejects(() => sendWebhook(HOOK, 'x', failFetch), /sign match fail/);
+  await assert.rejects(() => sendWebhook(HOOK, buildTestCard(SET()), failFetch), /sign match fail/);
 
   const netFetch = async () => { throw new Error('ECONNREFUSED'); };
-  await assert.rejects(() => sendWebhook(HOOK, 'x', netFetch), /ECONNREFUSED/);
+  await assert.rejects(() => sendWebhook(HOOK, buildTestCard(SET()), netFetch), /ECONNREFUSED/);
 });
 
 // ---------- runAlerts（核心状态机） ----------
@@ -197,8 +218,10 @@ test('runAlerts: 命中发送并记 fired；未开启空跑', async () => {
   assert.equal(r.sent.length, 1);
   assert.equal(r.evaluated, 1);
   assert.equal(posts.length, 1);
-  assert.equal(posts[0].msg_type, 'text');
-  assert.match(posts[0].content.text, /夏季防晒冰袖女款/);
+  assert.equal(posts[0].msg_type, 'interactive');
+  assert.equal(posts[0].card.schema, '2.0');
+  assert.equal(posts[0].card.header.subtitle.content, '夏季防晒冰袖女款');
+  assert.equal(posts[0].card.config.summary.content, '夏季防晒冰袖女款：近 7 天增量 430 ≥ 300 件');
   assert.ok(alerts.fired[SKU], '发送成功 → 记 fired');
 });
 

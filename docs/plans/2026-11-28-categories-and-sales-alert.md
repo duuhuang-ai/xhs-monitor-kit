@@ -66,3 +66,7 @@
 `node --test` 114 用例全绿（原 80 + categories 15 + alerts 19）。
 
 踩坑记录：测试里构造双段 ramp 序列时第二段必须带 `dayOffset`，否则日期重叠被 `normalize` 同日去重后窗口错乱（生产快照带日期，原型无日期故无此坑）。
+
+## 后续迭代
+
+- **2026-11-28 下午：销量提醒卡片化。** 用户要求推送用「最新的样式」，纯文本升级为飞书消息卡片（卡片 2.0）：`lib/alerts.js` 的 buildMessage→buildCard、buildTestMessage→buildTestCard，sendWebhook 改发 `{msg_type:'interactive',card}`；设置弹窗内「消息预览」同步改为卡片式 DOM（index.html/style.css msg-head/msg-body/msg-btn），demo.html 再生成；测试断言全部改写为卡片结构，114 用例保持全绿。卡片 2.0 与自定义机器人 webhook 的兼容性需以「发送测试」实测（若飞书报不支持则退回 1.0 卡片格式）。
