@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>选品监控台 v2 · 交互原型</title>
+<style>
+/* ============================================================
+   选品监控台 v2 · 交互原型（纸墨账本）
+   与 public/style.css 同一套 token；新增：分类条、徽章、
+   开关、提醒设置、消息预览。演示数据，无后端。
+   ============================================================ */
+@font-face {
+  font-family: "Ledger Serif";
+  src: url("../../public/vendor/ledger-serif.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+:root {
+  --page: #F5F1E8;
+  --card: #FDFBF6;
+  --raised: #EFE9DD;
+  --thead: #E7DDC7;
+  --ink: #241F15;
+  --ink-2: #5E5647;
+  --ink-3: #7B7264;
+  --on-ink: #FBF7EE;
+  --line: rgba(36, 31, 21, 0.10);
+  --line-soft: rgba(36, 31, 21, 0.06);
+  --red: #D4202F;
+  --red-soft: rgba(212, 32, 47, 0.08);
+  --down: #12805C;
+  --warn: #9A6212;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --font-serif: "Ledger Serif", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --r-control: 8px;
+  --r-card: 12px;
+  --r-panel: 16px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font-ui);
+  font-size: 14px; line-height: 20px;
+  color: var(--ink); background: var(--page);
+  min-height: 100vh;
+}
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; background: none; border: none; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.num, .tabular { font-variant-numeric: tabular-nums; }
+
+/* ============ 报头 ============ */
+.masthead { position: sticky; top: 0; z-index: 20; background: var(--card); border-bottom: 1px solid var(--line); }
+.masthead-inner { max-width: 1280px; height: 64px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 12px; flex: none; }
+.seal { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 8px; background: var(--ink); color: var(--on-ink); font-family: var(--font-serif); font-weight: 600; font-size: 18px; }
+.wordmark { font-family: var(--font-serif); font-weight: 600; font-size: 20px; line-height: 24px; display: flex; align-items: center; gap: 8px; }
+.proto-chip { font-family: var(--font-ui); font-weight: 500; font-size: 12px; line-height: 16px; padding: 1px 6px; border: 1px dashed var(--red); border-radius: 4px; color: var(--red); }
+.brand-sub { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.run-state { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.dot-live { background: var(--red); }
+.dot-idle { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+.dot-warn { background: var(--warn); }
+.dot-busy { position: relative; background: var(--red); }
+.dot-busy::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--red); animation: ring 1.2s ease-out infinite; }
+@keyframes ring { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(1.7); opacity: 0; } }
+.masthead-actions { display: flex; align-items: center; gap: 8px; }
+
+/* ============ 按钮 ============ */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 16px;
+  border-radius: var(--r-control); border: 1px solid transparent;
+  font-size: 14px; font-weight: 500; line-height: 20px; white-space: nowrap; text-decoration: none;
+  transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease), transform 0.14s var(--ease);
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--ink); color: var(--on-ink); }
+.btn-primary:hover { background: #3B3427; }
+.btn-ghost { background: var(--card); border-color: var(--line); color: var(--ink); }
+.btn-ghost:hover { background: var(--raised); }
+.btn-sm { height: 28px; padding: 0 8px; font-size: 13px; }
+.btn[disabled] { opacity: 0.5; cursor: default; transform: none; }
+.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--r-control); color: var(--ink-2); transition: background-color 0.14s var(--ease), color 0.14s var(--ease); }
+.icon-btn:hover { background: var(--raised); color: var(--ink); }
+.link { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 8px; font-size: 14px; color: var(--ink-2); text-decoration: none; border-radius: var(--r-control); transition: color 0.14s var(--ease), background-color 0.14s var(--ease); white-space: nowrap; }
+.link:hover { color: var(--ink); background: var(--raised); }
+.btn-bell { position: relative; }
+.btn-bell.is-on::after { content: ""; position: absolute; top: 7px; right: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+
+/* ============ 主体 ============ */
+.wrap { max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px; animation: rise 0.3s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* ============ 分类条（替代原三张概览卡）============ */
+.cats {
+  display: grid; grid-template-columns: 1.15fr 1fr 1fr auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card);
+  margin-bottom: 16px;
+}
+.cat {
+  display: block; text-align: left;
+  padding: 20px 24px; min-width: 0;
+  transition: background-color 0.14s var(--ease), box-shadow 0.14s var(--ease);
+}
+.cat + .cat { border-left: 1px solid var(--line-soft); }
+.cat:hover { background: var(--raised); }
+.cat:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.cat.on { box-shadow: inset 0 -2px 0 var(--red); }
+.cat.on .stat-figure { color: var(--red); }
+.cat-rules { align-self: center; margin-left: 8px; margin-right: 8px; }
+.stat-label { display: block; font-size: 13px; color: var(--ink-2); }
+.stat-figure {
+  display: block; margin: 4px 0;
+  font-family: var(--font-serif); font-weight: 600; font-size: 28px; line-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-note { display: block; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+
+/* 工具条 */
+.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.search { display: flex; align-items: center; gap: 8px; width: 320px; height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-control); transition: border-color 0.14s var(--ease); }
+.search:focus-within { border-color: var(--ink); }
+.search .icon { color: var(--ink-3); }
+.search input { flex: 1; min-width: 0; border: none; outline: none; background: none; font-size: 14px; }
+.search input::placeholder { color: var(--ink-3); }
+.sort { position: relative; margin-left: auto; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-control); color: var(--ink-2); }
+.sort select { appearance: none; -webkit-appearance: none; border: none; outline: none; background: none; cursor: pointer; padding: 0 20px 0 0; font-weight: 500; color: var(--ink); }
+.sort .icon { position: absolute; right: 12px; color: var(--ink-3); pointer-events: none; }
+
+/* ============ 账本表 ============ */
+.table-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
+.ledger { width: 100%; table-layout: fixed; border-collapse: collapse; }
+col.c-trend { width: 120px; }
+col.c-sales, col.c-avg, col.c-d7, col.c-d14, col.c-d30 { width: 80px; }
+col.c-shop { width: 176px; }
+col.c-ops { width: 148px; }
+.ledger th {
+  padding: 12px 12px 8px;
+  text-align: left; vertical-align: bottom;
+  font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-2);
+  background: var(--thead); border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.ledger th.num { text-align: right; }
+.th-sub { font-weight: 400; color: var(--ink-3); margin-left: 4px; }
+.ledger td { padding: 12px; vertical-align: middle; border-bottom: 1px solid var(--line-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ledger td.num { text-align: right; }
+.ledger .c-info { padding-left: 16px; }
+.ledger .c-ops { padding-right: 16px; }
+.ledger tbody tr:last-child td { border-bottom: none; }
+.ledger tbody tr { cursor: pointer; transition: background-color 0.14s var(--ease); }
+.ledger tbody tr:hover { background: var(--raised); }
+.ledger tbody tr:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.ledger tbody tr.is-off td:not(.c-ops) { opacity: 0.55; }
+.ledger tbody tr.is-blank, .ledger tbody tr.is-blank:hover { cursor: default; background: none; }
+
+/* 商品 */
+.prod { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.prod-img {
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none;
+  border-radius: 6px; background: var(--raised); border: 1px solid var(--line-soft);
+  font-family: var(--font-serif); font-weight: 600; color: var(--ink-3);
+}
+.prod-text { flex: 1; min-width: 0; }
+.prod-line { display: flex; align-items: center; gap: 8px; min-width: 0; height: 20px; }
+.prod-line .dot { width: 6px; height: 6px; }
+.prod-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; text-decoration: none; }
+.prod-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.st { flex: none; font-size: 12px; color: var(--ink-2); }
+.st.warn { color: var(--warn); }
+.prod-price { font-weight: 500; }
+.prod-origin { color: var(--ink-3); font-size: 13px; text-decoration: line-through; }
+.prod-time { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+
+/* 分类徽章：朱砂描边，不动版心 */
+.badge {
+  flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+  border: 1px solid rgba(212, 32, 47, 0.35); border-radius: 4px;
+  background: var(--red-soft); color: var(--red);
+  font-size: 12px; line-height: 16px; font-weight: 500;
+}
+
+/* 趋势与数字 */
+.spark { display: block; }
+.spark-empty { display: block; line-height: 28px; font-size: 12px; color: var(--ink-3); }
+.delta { font-weight: 500; }
+.delta.up { color: var(--red); }
+.delta.down { color: var(--down); }
+.delta.zero, .na { color: var(--ink-3); }
+.cell-2 { display: inline-flex; flex-direction: column; align-items: flex-end; }
+.cell-2 .sub { font-size: 12px; line-height: 16px; color: var(--ink-3); }
+
+/* 店铺 */
+.shop { display: flex; flex-direction: column; min-width: 0; }
+.shop-name { overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.shop-stats { font-size: 13px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+.ops { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 空态与分页 */
+.empty { padding: 64px 24px; text-align: center; }
+.empty h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin-bottom: 8px; }
+.empty p { color: var(--ink-2); margin-bottom: 20px; }
+.no-match { text-align: center; color: var(--ink-2); padding: 40px 16px; }
+.no-match .rule { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.pager { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--line); }
+.pager-info { font-size: 13px; color: var(--ink-2); }
+.pager-btns { display: flex; gap: 8px; }
+.pager-btns .btn { width: 32px; padding: 0; }
+.footnote { margin-top: 16px; text-align: center; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+
+/* ============ 弹窗 ============ */
+.modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; }
+.modal-mask { position: absolute; inset: 0; background: rgba(36, 31, 21, 0.4); animation: fade 0.2s var(--ease); }
+@keyframes fade { from { opacity: 0; } }
+.modal-card {
+  position: relative; width: min(560px, 100%); max-height: calc(100vh - 32px);
+  display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-panel);
+  box-shadow: 0 24px 64px -16px rgba(36, 31, 21, 0.32);
+  animation: rise 0.22s var(--ease);
+}
+.modal-trend { width: min(880px, 100%); }
+.modal-rules { width: min(480px, 100%); }
+.modal-head { display: flex; align-items: center; gap: 12px; flex: none; padding: 16px 16px 16px 20px; border-bottom: 1px solid var(--line); }
+.modal-head h2 { flex: 1; font-size: 16px; line-height: 24px; font-weight: 600; }
+.modal-body { padding: 20px; overflow: auto; }
+.modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line-soft); }
+.modal-foot .link:first-child { margin-right: auto; }
+
+/* 表单（提醒设置） */
+.f-row { margin-bottom: 16px; transition: opacity 0.14s var(--ease); }
+.f-row:last-child { margin-bottom: 0; }
+.f-row > label { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+.f-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.f-head > label { margin: 0; font-size: 14px; color: var(--ink); font-weight: 500; }
+.f-note { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.f-inline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.f-input {
+  flex: 1; min-width: 0; height: 36px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--r-control);
+  background: var(--card); outline: none; font-size: 14px;
+  transition: border-color 0.14s var(--ease);
+}
+.f-input:focus { border-color: var(--ink); }
+.f-input::placeholder { color: var(--ink-3); }
+.f-num { flex: none; width: 96px; text-align: right; }
+.f-word { flex: none; color: var(--ink-2); font-size: 13px; }
+.f-select { position: relative; flex: 1; min-width: 0; }
+.f-select select { width: 100%; height: 36px; padding: 0 28px 0 12px; appearance: none; -webkit-appearance: none; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--card); outline: none; cursor: pointer; font-size: 14px; font-weight: 500; }
+.f-select .icon { position: absolute; right: 10px; top: 10px; color: var(--ink-3); pointer-events: none; }
+.f-row.is-dim { opacity: 0.45; }
+
+/* 开关 */
+.switch {
+  position: relative; width: 36px; height: 20px; flex: none;
+  border-radius: 10px; background: var(--raised); border: 1px solid var(--line);
+  transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--ink-3);
+  transition: transform 0.18s var(--ease), background-color 0.18s var(--ease);
+}
+.switch.on { background: var(--ink); border-color: var(--ink); }
+.switch.on::after { background: var(--on-ink); transform: translateX(15px); }
+
+/* 消息预览 */
+.msg-demo { border: 1px solid var(--line); border-radius: var(--r-control); padding: 16px; background: var(--card); }
+.msg-title { font-family: var(--font-serif); font-weight: 600; font-size: 16px; line-height: 24px; margin-bottom: 8px; }
+.msg-line { font-size: 14px; line-height: 22px; }
+.msg-link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.msg-val { font-weight: 600; color: var(--red); font-variant-numeric: tabular-nums; }
+.msg-sub { margin-top: 8px; font-size: 12px; line-height: 18px; color: var(--ink-3); border-top: 1px solid var(--line-soft); padding-top: 8px; }
+
+/* 分类规则弹窗 */
+.rules { display: flex; flex-direction: column; gap: 16px; }
+.rules dt { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.rules dd { font-size: 13px; line-height: 20px; color: var(--ink-2); }
+.rule-eg { margin-top: 4px; color: var(--ink-3); font-size: 12px; }
+.rule-note { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 12px; line-height: 18px; color: var(--ink-3); }
+
+/* 趋势弹窗 */
+.t-img { width: 48px; height: 48px; flex: none; display: grid; place-items: center; object-fit: cover; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-soft); font-family: var(--font-serif); font-weight: 600; color: var(--ink-3); }
+.t-head-text { flex: 1; min-width: 0; }
+.t-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 24px; font-weight: 600; text-decoration: none; }
+.t-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.t-meta { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.t-price-box { flex: none; text-align: right; }
+.t-price { display: block; font-family: var(--font-serif); font-weight: 600; font-size: 20px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.t-origin { color: var(--ink-3); font-size: 13px; line-height: 16px; }
+.status { flex: none; font-size: 12px; }
+.status.warn { color: var(--warn); }
+.status.off { color: var(--ink-3); }
+
+/* 五个数字排一行（去掉预估销售额后 6→5） */
+.kpis { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.1fr; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line-soft); }
+.kpi { min-width: 0; padding: 0 12px; border-left: 1px solid var(--line-soft); }
+.kpi:first-child { padding-left: 0; border-left: none; }
+.kpi dt { font-size: 12px; line-height: 16px; color: var(--ink-3); white-space: nowrap; }
+.kpi dd { font-size: 16px; line-height: 24px; font-weight: 500; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.kpi dd.up { color: var(--red); }
+.kpi dd.down { color: var(--down); }
+
+.chart-ctl { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--raised); border-radius: var(--r-control); }
+.seg-btn { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); transition: background-color 0.14s var(--ease), color 0.14s var(--ease), box-shadow 0.14s var(--ease); }
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.on { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+#t-chart { width: 100%; height: 280px; }
+#t-chart svg { display: block; }
+.chart-empty { display: grid; place-items: center; height: 100%; color: var(--ink-3); font-size: 13px; }
+
+.history h3 { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-2); margin: 20px 0 8px; }
+.history-scroll { max-height: 200px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-control); }
+.history table { width: 100%; border-collapse: collapse; }
+.history th { position: sticky; top: 0; background: var(--raised); text-align: left; padding: 8px 12px; font-size: 12px; font-weight: 500; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.history td { padding: 8px 12px; font-size: 13px; border-bottom: 1px solid var(--line-soft); font-variant-numeric: tabular-nums; }
+.history tr:last-child td { border-bottom: none; }
+.history .num { text-align: right; }
+
+/* toast */
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 99; transform: translateX(-50%); padding: 10px 16px; border-radius: var(--r-control); background: var(--ink); color: var(--on-ink); font-size: 14px; box-shadow: 0 8px 24px -8px rgba(36, 31, 21, 0.4); animation: toast-in 0.18s var(--ease); }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* ============ 窄屏 ============ */
+@media (max-width: 1180px) { .c-trend { display: none; } }
+@media (max-width: 1000px) {
+  .c-shop { display: none; }
+  .cats { grid-template-columns: 1fr 1fr; }
+  .cat:nth-child(3) { grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--line-soft); }
+  .cat-rules { grid-column: 1 / -1; justify-self: end; }
+}
+@media (max-width: 880px) {
+  .c-avg, .c-d14 { display: none; }
+  .masthead-inner { height: auto; padding: 12px 16px; flex-wrap: wrap; }
+  .brand-sub { display: none; }
+  .run-state { order: 3; width: 100%; margin-left: 52px; }
+  .search { width: auto; flex: 1; }
+}
+@media (max-width: 720px) {
+  .c-d7, .c-d30 { display: none; }
+  .ledger { min-width: 520px; }
+  .table-card { overflow-x: auto; }
+  .kpis { grid-template-columns: repeat(3, 1fr); row-gap: 16px; }
+  .kpi:nth-child(3n + 1) { padding-left: 0; border-left: none; }
+  .wrap { padding-left: 16px; padding-right: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<!-- ============ 报头 ============ -->
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brand">
+      <span class="seal" aria-hidden="true">选</span>
+      <div class="brand-text">
+        <h1 class="wordmark">选品监控台 <span class="proto-chip">原型 v2</span></h1>
+        <p class="brand-sub">小红书商品销量 · 每日自动采集</p>
+      </div>
+    </div>
+    <p class="run-state" role="status"><i class="dot dot-live" id="status-dot"></i><span id="status-text">今日 09:00 已采集 · 明日 09:00 再采</span></p>
+    <div class="masthead-actions">
+      <a class="link" href="#" onclick="return false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        多维表格
+      </a>
+      <button class="btn btn-ghost btn-bell" id="btn-alert" title="销量提醒">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span>销量提醒</span>
+      </button>
+      <button class="btn btn-ghost" id="btn-collect">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+        <span>立即采集</span>
+      </button>
+      <button class="btn btn-primary" id="btn-add">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        添加商品
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ============ 分类条（新增：低粉爆款 / 销量飙升）============ -->
+  <section class="cats" aria-label="分类">
+    <button class="cat on" data-cat="all" type="button">
+      <span class="stat-label">监控中的商品</span>
+      <span class="stat-figure num" id="cat-monitoring">12</span>
+      <span class="stat-note" id="cat-total">共 14 件</span>
+    </button>
+    <button class="cat" data-cat="lowFan" type="button" title="粉丝 1~999 且总销量 ≥ 3×粉丝">
+      <span class="stat-label">低粉爆款</span>
+      <span class="stat-figure num" id="cat-lowfan">–</span>
+      <span class="stat-note">粉丝 1~999 · 销量 ≥ 3×粉丝</span>
+    </button>
+    <button class="cat" data-cat="rising" type="button" title="近 14 天较前 14 天增长 >10% 且日均 >5">
+      <span class="stat-label">销量飙升</span>
+      <span class="stat-figure num" id="cat-rising">–</span>
+      <span class="stat-note">近 14 天 ↑10% · 日均 > 5</span>
+    </button>
+    <a class="link cat-rules" href="#" id="btn-rules">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      分类规则
+    </a>
+  </section>
+
+  <!-- ============ 工具条 ============ -->
+  <section class="toolbar">
+    <label class="search">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <span class="sr-only">搜索</span>
+      <input type="search" id="search" placeholder="搜索商品或店铺" autocomplete="off">
+    </label>
+    <label class="sort">排序
+      <select id="sort">
+        <option value="d7" selected>近 7 天</option>
+        <option value="d30">近 30 天</option>
+        <option value="sales">商品销量</option>
+        <option value="avg">日均销量</option>
+        <option value="updated">最近更新</option>
+      </select>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </label>
+  </section>
+
+  <!-- ============ 商品表（10 列 → 9 列：去掉「最近新增」）============ -->
+  <section class="table-card">
+    <table class="ledger">
+      <colgroup>
+        <col class="c-info"><col class="c-trend"><col class="c-sales"><col class="c-avg">
+        <col class="c-d7"><col class="c-d14"><col class="c-d30"><col class="c-shop"><col class="c-ops">
+      </colgroup>
+      <thead>
+        <tr>
+          <th class="c-info">商品</th>
+          <th class="c-trend">销量趋势</th>
+          <th class="num c-sales">商品销量</th>
+          <th class="num c-avg">日均销量</th>
+          <th class="num c-d7">近 7 天</th>
+          <th class="num c-d14">近 14 天</th>
+          <th class="num c-d30">近 30 天</th>
+          <th class="c-shop">店铺<span class="th-sub">已售 · 粉丝 · 评分</span></th>
+          <th class="c-ops"><span class="sr-only">操作</span></th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <footer class="pager" id="pager">
+      <span class="pager-info" id="pager-info"></span>
+      <div class="pager-btns">
+        <button class="btn btn-ghost btn-sm" id="pg-prev" aria-label="上一页">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="pg-next" aria-label="下一页">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <p class="footnote">数据保存在你的飞书多维表格 · 本页为交互原型，数字为演示数据</p>
+</main>
+
+<!-- ============ 销量提醒设置（新增）============ -->
+<div class="modal" id="alert-modal" hidden>
+  <div class="modal-mask" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="alert-title">
+    <header class="modal-head">
+      <h2 id="alert-title">销量提醒</h2>
+      <button class="icon-btn" data-close aria-label="关闭">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <div class="f-row">
+        <div class="f-head">
+          <label>开启销量阈值提醒</label>
+          <button class="switch" id="alert-on" role="switch" aria-checked="false" type="button" aria-label="开启销量阈值提醒"></button>
+        </div>
+        <p class="f-note">数据更新后判断，保存后生效</p>
+      </div>
+      <div class="f-row is-dim" id="f-webhook">
+        <label for="alert-webhook">飞书机器人 Webhook</label>
+        <div class="f-inline">
+          <input class="f-input" id="alert-webhook" type="password" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…" spellcheck="false">
+          <a class="link" href="https://yulu-tech.feishu.cn/docx/CIJydfDCOoYFnDxQvijcadQlnxg" target="_blank" rel="noopener" title="飞书群机器人配置教程">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+            教程
+          </a>
+        </div>
+      </div>
+      <div class="f-row is-dim" id="f-cond">
+        <label>提醒条件</label>
+        <div class="f-inline">
+          <span class="f-select">
+            <select id="alert-metric">
+              <option value="yesterdaySales">昨日销量</option>
+              <option value="dailyAvg">日均增量</option>
+              <option value="growth7d" selected>近 7 天增量</option>
+              <option value="growth14d">近 14 天增量</option>
+              <option value="growth30d">近 30 天增量</option>
+            </select>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+          <span class="f-word">达到</span>
+          <input class="f-input f-num" id="alert-threshold" type="number" min="1" step="1" value="300">
+          <span class="f-word">件</span>
+        </div>
+        <p class="f-note">一次仅设置一个条件；跨过阈值提醒一次，回落到阈值下方后重新计数</p>
+      </div>
+      <div class="f-row">
+        <label>推送到飞书群的消息样式</label>
+        <div class="msg-demo">
+          <p class="msg-title">销量提醒</p>
+          <p class="msg-line">商品：<a class="msg-link" href="#" onclick="return false">加大加厚免手洗魔力拖把家用懒人刮刮乐干湿两用</a></p>
+          <p class="msg-line">触发条件：<span id="msg-cond">近 7 天增量达到 300</span></p>
+          <p class="msg-line">当前近 7 天增量：<b class="msg-val" id="msg-val">430</b></p>
+          <p class="msg-sub">日均增量 50.7 · 近 14 天增量 860 · 近 30 天增量 1470</p>
+        </div>
+      </div>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn btn-ghost" id="alert-test">发送测试</button>
+      <button class="btn btn-primary" id="alert-save">保存</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ============ 分类规则（新增）============ -->
+<div class="modal" id="rules-modal" hidden>
+  <div class="modal-mask" data-close></div>
+  <div class="modal-card modal-rules" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <header class="modal-head">
+      <h2 id="rules-title">分类规则</h2>
+      <button class="icon-btn" data-close aria-label="关闭">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <dl class="rules">
+        <div>
+          <dt>低粉爆款</dt>
+          <dd>店铺粉丝数 1~999，且商品总销量 ≥ 粉丝数 × 3。</dd>
+          <dd class="rule-eg">例：粉丝 386 · 已售 2100 → 命中；粉丝 300 · 已售 850（差 50）→ 不命中</dd>
+        </div>
+        <div>
+          <dt>销量飙升</dt>
+          <dd>最近 14 天销量较前 14 天增长超过 10%，且最近 14 天日均销量超过 5 件；需监控满 28 天后参与判断。</dd>
+          <dd class="rule-eg">例：前 14 天 +320 → 近 14 天 +370（+15.6%）· 日均 26.4 → 命中</dd>
+        </div>
+      </dl>
+      <p class="rule-note">同一商品可同时命中两个分类；已下架、已取消、采集失败的商品不参与分类。口径与超级薯选品库一致。</p>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn btn-primary" data-close>知道了</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ============ 销量趋势（KPI 6→5）============ -->
+<div class="modal" id="trend-modal" hidden>
+  <div class="modal-mask" data-close></div>
+  <div class="modal-card modal-trend" role="dialog" aria-modal="true" aria-labelledby="t-title">
+    <header class="modal-head">
+      <span class="t-img" id="t-img" aria-hidden="true"></span>
+      <div class="t-head-text">
+        <a class="t-title" id="t-title" href="#" onclick="return false"></a>
+        <p class="t-meta" id="t-meta"></p>
+      </div>
+      <div class="t-price-box">
+        <span class="t-price" id="t-price"></span>
+        <s class="t-origin" id="t-origin"></s>
+      </div>
+      <span class="status" id="t-status" hidden></span>
+      <button class="icon-btn" data-close aria-label="关闭">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <dl class="kpis" id="t-kpis"></dl>
+      <div class="chart-ctl">
+        <div class="seg" id="t-metric">
+          <button class="seg-btn on" data-v="sales" type="button">商品销量</button>
+          <button class="seg-btn" data-v="fans" type="button">店铺粉丝</button>
+          <button class="seg-btn" data-v="score" type="button">店铺评分</button>
+        </div>
+        <div class="seg" id="t-range">
+          <button class="seg-btn" data-v="7" type="button">7 天</button>
+          <button class="seg-btn on" data-v="30" type="button">30 天</button>
+          <button class="seg-btn" data-v="90" type="button">90 天</button>
+        </div>
+      </div>
+      <div id="t-chart"></div>
+      <section class="history">
+        <h3>采集记录</h3>
+        <div class="history-scroll">
+          <table>
+            <thead><tr><th>日期</th><th class="num">价格</th><th class="num">销量</th><th class="num">较上次</th></tr></thead>
+            <tbody id="t-history"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <footer class="modal-foot">
+      <a class="link" href="#" onclick="return false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        去小红书查看
+      </a>
+      <button class="btn btn-ghost" data-close>关闭</button>
+      <button class="btn btn-danger" id="t-cancel">取消监控</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* ============================================================
+   原型脚本：演示数据 + 与生产同构的渲染逻辑
+   分类规则函数 isLowFanHit / isRisingHit 将原样移植到 lib/categories.js
+   ============================================================ */
+'use strict';
+const $ = (s, el) => (el || document).querySelector(s);
+const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+
+/* ---------- 演示数据 ---------- */
+function ramp(a, b, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(Math.round(a + (b - a) * (i / (n - 1))));
+  return out;
+}
+const PRODUCTS = [
+  { id: '6819a2f0c0d1', title: '加大加厚免手洗魔力拖把家用懒人刮刮乐干湿两用拖地神器', shop: '好家帮严选生活', sold: 24000, fans: 865, score: 4.8, price: 39.9, origin: 59.9, status: '监控中', updated: 120, series: ramp(10990, 11594, 15).concat(ramp(11600, 12460, 15)) },
+  { id: '6819a2f0c0d2', title: '婴儿A类纱布浴巾新生儿纯棉产后包被夏天薄款6层', shop: '萌趣母婴优选', sold: 11000, fans: 1200, score: 4.9, price: 59, origin: null, status: '监控中', updated: 125, series: ramp(2400, 2680, 15).concat(ramp(2740, 3110, 15)) },
+  { id: '6819a2f0c0d3', title: '无痕隐形收腹裤高腰防滑冰丝凉感鲨鱼裤打底', shop: '悠然衣橱', sold: 8600, fans: 923, score: 4.7, price: 49, origin: 69, status: '监控中', updated: 130, series: ramp(1450, 1509, 30) },
+  { id: '6819a2f0c0d4', title: '宠物毛发清理器粘毛器手柄式可撕拉滚筒除毛神器', shop: '萌宠小铺', sold: 4700, fans: 386, score: 4.8, price: 19.9, origin: 29.9, status: '监控中', updated: 130, series: ramp(1900, 2100, 30) },
+  { id: '6819a2f0c0d5', title: '液态双眼皮神器持久定型隐形胶水单眼皮贴', shop: '丽人美妆小站', sold: 6800, fans: 758, score: 4.6, price: 25.9, origin: null, status: '监控中', updated: 135, series: ramp(2050, 2160, 15).concat(ramp(2210, 2400, 15)) },
+  { id: '6819a2f0c0d6', title: '便携折叠电风扇手持小风扇挂脖USB充电户外大风力', shop: '清凉小电铺', sold: 32000, fans: 4500, score: 4.7, price: 89, origin: 109, status: '监控中', updated: 140, series: ramp(8400, 8900, 30) },
+  { id: '6819a2f0c0d7', title: '牛皮纸手账本复古笔记本简约文艺空白页涂鸦本', shop: '纸间手作', sold: 5600, fans: 2200, score: 4.9, price: 38, origin: null, status: '监控中', updated: 150, series: ramp(1900, 1560, 30) },
+  { id: '6819a2f0c0d8', title: '一次性洗脸巾抽取式加厚干湿两用婴儿棉柔巾', shop: '洁柔优选生活', sold: 89000, fans: 15000, score: 4.9, price: 32.9, origin: 39.9, status: '监控中', updated: 155, series: ramp(50800, 52000, 30) },
+  { id: '6819a2f0c0d9', title: '冰丝凉感睡裙女夏季薄款居家连衣裙宽松', shop: '睡莲家居服', sold: 9200, fans: 680, score: 4.7, price: 79, origin: 99, status: '监控中', updated: 160, series: ramp(1750, 1800, 30) },
+  { id: '6819a2f0c0da', title: '儿童防走失牵引绳安全带宝宝外出手腕带防丢', shop: '安心母婴店', sold: 3300, fans: 300, score: 4.8, price: 26, origin: null, status: '监控中', updated: 165, series: ramp(800, 850, 30) },
+  { id: '6819a2f0c0db', title: '硅胶揉面垫加厚家用烘焙案板防粘面板', shop: '优品厨房', sold: 6100, fans: 540, score: 4.7, price: 45, origin: null, status: '采集失败', updated: 8640, series: ramp(3200, 3240, 5) },
+  { id: '6819a2f0c0dc', title: '手持挂烫机小型蒸汽电熨斗家用便携', shop: '熨帖电器行', sold: 14000, fans: 1900, score: 4.5, price: 159, origin: 199, status: '已下架', updated: 43200, series: ramp(1280, 1120, 12) },
+  { id: '6819a2f0c0dd', title: '儿童护眼学习台灯国AA级无蓝光自动调光', shop: '明亮灯饰馆', sold: 7600, fans: 2600, score: 4.8, price: 199, origin: null, status: '监控中', updated: 170, series: ramp(4000, 4100, 30) },
+  { id: '6819a2f0c0de', title: '男士控油洗面奶去黑头祛痘深层清洁学生', shop: '型男护肤社', sold: 54000, fans: 9500, score: 4.8, price: 59, origin: null, status: '监控中', updated: 175, series: ramp(29200, 30000, 30) },
+];
+
+/* ---------- 分类规则（将移植 lib/categories.js）---------- */
+function isLowFanHit(p) {
+  if (p.status !== '监控中') return false;
+  const fans = p.fans;
+  if (!Number.isFinite(fans) || fans < 1 || fans > 999) return false;
+  return p.sales >= fans * 3;
+}
+function isRisingHit(p) {
+  if (p.status !== '监控中') return false;
+  const s = p.series;
+  if (!Array.isArray(s) || s.length < 28) return false;
+  const anchor = s[s.length - 1];
+  const s14 = s[s.length - 15];
+  const s28 = s[Math.max(0, s.length - 29)];
+  const delta14 = anchor - s14;
+  const prev14 = s14 - s28;
+  if (delta14 <= 70) return false;                       /* 日均 > 5 件 */
+  if (prev14 > 0) {
+    if (delta14 / prev14 - 1 <= 0.10) return false;      /* 增长 > 10% */
+  } else if (delta14 <= 0) {
+    return false;                                        /* 前期为 0 且无增长 */
+  }
+  return true;
+}
+PRODUCTS.forEach((p) => {
+  p.sales = p.series[p.series.length - 1];
+  p.lowFanHit = isLowFanHit(p);
+  p.risingHit = isRisingHit(p);
+  const n = p.series.length;
+  const win = (k) => p.series[n - 1] - p.series[Math.max(0, n - 1 - k)];
+  p.d7 = win(7);
+  p.d14 = win(14);
+  p.d30 = win(30);
+  p.avg = Math.round((p.d30 / Math.max(1, n - 1)) * 10) / 10;
+});
+
+/* ---------- 格式化（与 app.js 同名函数同构）---------- */
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const numOf = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+function fmtInt(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v).toLocaleString('zh-CN') : '—'; }
+function fmtCn(v) {
+  const n = numOf(v);
+  if (n >= 10000) return (Math.round((n / 10000) * 10) / 10) + '万';
+  return String(Math.round(n));
+}
+function fmtPrice(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
+  return '¥' + (Number.isInteger(v) ? v : v.toFixed(1));
+}
+function fmtAvg(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
+  return v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
+}
+function fmtPct(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
+  return (v > 0 ? '+' : '') + (Math.round(v * 10) / 10) + '%';
+}
+function relTime(mins) {
+  if (mins < 60) return mins + ' 分钟前';
+  if (mins < 1440) return Math.round(mins / 60) + ' 小时前';
+  return Math.round(mins / 1440) + ' 天前';
+}
+
+/* ---------- 状态与排序 ---------- */
+const state = { query: '', sort: 'd7', cat: 'all', page: 1, pageSize: 10 };
+const SORTERS = {
+  d7: (a, b) => b.d7 - a.d7,
+  d30: (a, b) => b.d30 - a.d30,
+  sales: (a, b) => b.sales - a.sales,
+  avg: (a, b) => b.avg - a.avg,
+  updated: (a, b) => a.updated - b.updated,
+};
+
+/* ---------- 渲染 ---------- */
+function render() {
+  const q = state.query.trim().toLowerCase();
+  const monitoring = PRODUCTS.filter((p) => p.status === '监控中');
+  $('#cat-monitoring').textContent = String(monitoring.length);
+  $('#cat-total').textContent = monitoring.length === PRODUCTS.length ? '' : `共 ${PRODUCTS.length} 件`;
+  $('#cat-lowfan').textContent = String(PRODUCTS.filter((p) => p.lowFanHit).length);
+  $('#cat-rising').textContent = String(PRODUCTS.filter((p) => p.risingHit).length);
+
+  const rows = PRODUCTS
+    .filter((p) => state.cat === 'all' || (state.cat === 'lowFan' ? p.lowFanHit : p.risingHit))
+    .filter((p) => !q || p.title.toLowerCase().includes(q) || p.shop.toLowerCase().includes(q))
+    .sort(SORTERS[state.sort] || SORTERS.d7);
+
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / state.pageSize));
+  if (state.page > pages) state.page = pages;
+  const slice = rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+  $('#tbody').innerHTML = slice.length
+    ? slice.map(rowHtml).join('')
+    : emptyHtml();
+
+  $('#pager').hidden = total === 0 || pages <= 1;
+  if (total > 0) {
+    $('#pager-info').textContent = `共 ${total} 件 · 第 ${state.page} / ${pages} 页`;
+    $('#pg-prev').disabled = state.page <= 1;
+    $('#pg-next').disabled = state.page >= pages;
+  }
+}
+function emptyHtml() {
+  const catText = state.cat === 'lowFan'
+    ? '暂无「低粉爆款」命中商品<span class="rule">规则：粉丝 1~999 且总销量 ≥ 3×粉丝</span>'
+    : state.cat === 'rising'
+      ? '暂无「销量飙升」命中商品<span class="rule">规则：近 14 天较前 14 天 +10% 以上且日均 > 5 · 监控满 28 天后参与判断</span>'
+      : `没有找到「${esc(state.query.trim())}」相关的商品`;
+  return `<tr class="is-blank"><td colspan="9" class="no-match">${catText}</td></tr>`;
+}
+
+function statusMark(status) {
+  if (status === '监控中') return '<i class="dot" title="监控中" aria-label="监控中"></i>';
+  if (status === '采集失败') return '<i class="dot dot-warn"></i><span class="st warn">采集失败</span>';
+  if (status === '已下架') return '<i class="dot dot-idle"></i><span class="st">已下架</span>';
+  return '<i class="dot dot-idle"></i><span class="st">已取消</span>';
+}
+function badges(p) {
+  let out = '';
+  if (p.lowFanHit) out += '<span class="badge">低粉爆款</span>';
+  if (p.risingHit) out += '<span class="badge">销量飙升</span>';
+  return out;
+}
+function rowHtml(p) {
+  const title = esc(p.title);
+  const noData = !(Array.isArray(p.series) && p.series.length >= 2);
+  return `<tr class="${p.status === '监控中' ? '' : 'is-off'}" tabindex="0" data-id="${esc(p.id)}" aria-label="查看 ${title} 的销量趋势">
+    <td class="c-info"><div class="prod">
+      <span class="prod-img" aria-hidden="true">${esc(title.slice(0, 1))}</span>
+      <div class="prod-text">
+        <div class="prod-line">${statusMark(p.status)}<a class="prod-title" href="#" onclick="return false" title="${title}">${title}</a>${badges(p)}</div>
+        <div class="prod-line"><span class="prod-price">${fmtPrice(p.price)}</span>${p.origin != null ? `<s class="prod-origin">${fmtPrice(p.origin)}</s>` : ''}<span class="prod-time">${relTime(p.updated)}更新</span></div>
+      </div>
+    </div></td>
+    <td class="c-trend">${sparkline(p.series)}</td>
+    <td class="num c-sales">${fmtInt(p.sales)}</td>
+    <td class="num c-avg">${noData ? '<span class="na">—</span>' : fmtAvg(p.avg)}</td>
+    <td class="num c-d7">${noData ? '<span class="na">—</span>' : deltaCell(p.d7)}</td>
+    <td class="num c-d14">${noData ? '<span class="na">—</span>' : deltaCell(p.d14)}</td>
+    <td class="num c-d30">${noData ? '<span class="na">—</span>' : deltaCell(p.d30)}</td>
+    <td class="c-shop"><div class="shop"><span class="shop-name" title="${esc(p.shop)}">${esc(p.shop)}</span><span class="shop-stats">${fmtCn(p.sold)} · ${fmtCn(p.fans)} · ${p.score != null ? p.score : '—'}</span></div></td>
+    <td class="c-ops"><div class="ops">
+      <button class="btn btn-ghost btn-sm" data-act="trend" type="button">详情</button>
+      ${p.status === '已取消' ? '' : '<button class="btn btn-danger btn-sm" data-act="cancel" type="button">取消监控</button>'}
+    </div></td>
+  </tr>`;
+}
+function deltaCell(v) {
+  if (typeof v !== 'number') return '<span class="na">—</span>';
+  const cls = v > 0 ? 'up' : v < 0 ? 'down' : 'zero';
+  const txt = v > 0 ? '+' + fmtInt(v) : fmtInt(v);
+  return `<span class="delta ${cls}">${txt}</span>`;
+}
+function sparkline(data) {
+  const vals = (data || []).filter((d) => typeof d === 'number');
+  if (vals.length < 2) return '<span class="spark-empty">仅 1 次采样</span>';
+  const W = 96, H = 28, PAD = 2;
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const flat = max === min;
+  const span = flat ? 1 : max - min;
+  const xy = vals.map((v, i) => [
+    PAD + (i / (vals.length - 1)) * (W - 2 * PAD),
+    flat ? H / 2 : H - PAD - ((v - min) / span) * (H - 2 * PAD),
+  ]);
+  const f = (n) => n.toFixed(1);
+  const line = xy.map((p) => `${f(p[0])},${f(p[1])}`).join(' ');
+  const area = `${PAD},${H - PAD} ${line} ${W - PAD},${H - PAD}`;
+  const up = vals[vals.length - 1] >= vals[0];
+  const color = up ? 'var(--red)' : 'var(--down)';
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    <title>销量 ${fmtInt(vals[0])} → ${fmtInt(vals[vals.length - 1])}</title>
+    <line x1="0" x2="${W}" y1="${f(xy[0][1])}" y2="${f(xy[0][1])}" style="stroke:rgba(36,31,21,.2)" stroke-dasharray="2 3"/>
+    <polygon points="${area}" style="fill:${color}" opacity="0.1"/>
+    <polyline points="${line}" fill="none" style="stroke:${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+
+/* ---------- 趋势弹窗 ---------- */
+const trend = { p: null };
+function openTrend(p) {
+  trend.p = p;
+  $('#t-img').textContent = p.title.slice(0, 1);
+  const a = $('#t-title');
+  a.textContent = p.title;
+  a.title = p.title;
+  $('#t-meta').textContent = `${p.shop} · 监控 ${p.series.length} 天 · 采集 ${p.series.length} 次`;
+  $('#t-price').textContent = fmtPrice(p.price);
+  $('#t-origin').textContent = p.origin != null ? fmtPrice(p.origin) : '';
+  const st = $('#t-status');
+  const abnormal = p.status !== '监控中';
+  st.hidden = !abnormal;
+  if (abnormal) {
+    st.textContent = p.status;
+    st.className = 'status ' + (p.status === '采集失败' ? 'warn' : 'off');
+  }
+  renderTrendKpis(p);
+  renderTrendHistory(p);
+  openModal($('#trend-modal'));
+  requestAnimationFrame(() => drawChart(p.series));
+}
+function renderTrendKpis(p) {
+  const first = p.series[0];
+  const growth = first > 0 ? (p.sales - first) / first * 100 : null;
+  const items = [
+    ['日均销量', fmtAvg(p.avg), null],
+    ['近 7 天增量', deltaText(p.d7), p.d7],
+    ['近 14 天增量', deltaText(p.d14), p.d14],
+    ['近 30 天增量', deltaText(p.d30), p.d30],
+    ['累计增幅', fmtPct(growth), growth],
+  ];
+  $('#t-kpis').innerHTML = items.map(([label, val, dir]) => {
+    const cls = typeof dir === 'number' ? (dir > 0 ? 'up' : dir < 0 ? 'down' : '') : '';
+    return `<div class="kpi"><dt>${label}</dt><dd class="${cls}">${val}</dd></div>`;
+  }).join('');
+}
+const deltaText = (n) => (n == null ? '—' : n > 0 ? '+' + fmtInt(n) : n < 0 ? fmtInt(n) : '0');
+function dateFor(i, n) {
+  const end = new Date(2026, 10, 28);          /* 2026-11-28 */
+  const d = new Date(end.getTime() - (n - 1 - i) * 86400000);
+  return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function renderTrendHistory(p) {
+  const n = Math.min(10, p.series.length);
+  const rows = [];
+  for (let i = p.series.length - n; i < p.series.length; i++) {
+    const prev = i > 0 ? p.series[i - 1] : null;
+    rows.push(`<tr>
+      <td>2026-${dateFor(i, p.series.length)}</td>
+      <td class="num">${fmtPrice(p.price)}</td>
+      <td class="num">${fmtInt(p.series[i])}</td>
+      <td class="num">${prev == null ? '<span class="na">—</span>' : deltaCell(p.series[i] - prev)}</td>
+    </tr>`);
+  }
+  $('#t-history').innerHTML = rows.reverse().join('');
+}
+function drawChart(series) {
+  const el = $('#t-chart');
+  if (!series || series.length < 2) {
+    el.innerHTML = '<div class="chart-empty">暂无足够数据</div>';
+    return;
+  }
+  const W = Math.max(320, Math.floor(el.clientWidth || 800));
+  const H = 280, yTop = 16, yBot = 248, PAD = 8;
+  const min = Math.min(...series);
+  const max = Math.max(...series);
+  const flat = max === min;
+  const span = flat ? 1 : max - min;
+  const xy = series.map((v, i) => [
+    PAD + (i / (series.length - 1)) * (W - 2 * PAD),
+    flat ? (yTop + yBot) / 2 : yBot - ((v - min) / span) * (yBot - yTop),
+  ]);
+  const f = (n) => n.toFixed(1);
+  const line = xy.map((p) => `${f(p[0])},${f(p[1])}`).join(' ');
+  const area = `${PAD},${yBot} ${line} ${W - PAD},${yBot}`;
+  let grid = '';
+  for (let k = 0; k < 4; k++) {
+    const y = yTop + (k * (yBot - yTop)) / 3;
+    grid += `<line x1="${PAD}" x2="${W - PAD}" y1="${f(y)}" y2="${f(y)}" style="stroke:var(--line-soft)" stroke-width="1"/>`;
+  }
+  let labels = '';
+  [0, 7, 14, 21, series.length - 1].forEach((i, k, arr) => {
+    const x = xy[i][0];
+    const anchor = k === 0 ? 'start' : k === arr.length - 1 ? 'end' : 'middle';
+    labels += `<text x="${f(x)}" y="${H - 8}" text-anchor="${anchor}" style="fill:var(--ink-3)" font-size="11">${dateFor(i, series.length)}</text>`;
+  });
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="销量趋势图">
+    ${grid}
+    <line x1="${PAD}" x2="${W - PAD}" y1="${f(xy[0][1])}" y2="${f(xy[0][1])}" style="stroke:rgba(36,31,21,.2)" stroke-dasharray="3 4"/>
+    <polygon points="${area}" style="fill:var(--red)" opacity="0.08"/>
+    <polyline points="${line}" fill="none" style="stroke:var(--red)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${labels}
+  </svg>`;
+}
+
+/* ---------- 弹窗骨架 ---------- */
+function openModal(m) {
+  m.hidden = false;
+  const first = m.querySelector('input, select, textarea, button:not([data-close])');
+  if (first) first.focus();
+}
+function closeModal(m) { m.hidden = true; }
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const open = $$('body > .modal').filter((m) => !m.hidden);
+  if (open.length) closeModal(open[open.length - 1]);
+});
+$$('.modal').forEach((m) => {
+  m.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) closeModal(m);
+  });
+});
+
+/* ---------- 分类条 ---------- */
+$$('.cat').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.cat = btn.dataset.cat;
+    state.page = 1;
+    $$('.cat').forEach((b) => b.classList.toggle('on', b === btn));
+    render();
+  });
+});
+$('#btn-rules').addEventListener('click', (e) => { e.preventDefault(); openModal($('#rules-modal')); });
+
+/* ---------- 工具条 ---------- */
+$('#search').addEventListener('input', (e) => { state.query = e.target.value; state.page = 1; render(); });
+$('#sort').addEventListener('change', (e) => { state.sort = e.target.value; state.page = 1; render(); });
+$('#pg-prev').addEventListener('click', () => { state.page--; render(); });
+$('#pg-next').addEventListener('click', () => { state.page++; render(); });
+
+/* ---------- 表 ---------- */
+$('#tbody').addEventListener('click', (e) => {
+  const row = e.target.closest('tr[data-id]');
+  if (!row) return;
+  const p = PRODUCTS.find((x) => x.id === row.dataset.id);
+  if (e.target.closest('[data-act="cancel"]')) { toast('原型演示：取消监控需确认'); return; }
+  if (e.target.closest('a')) return;
+  if (p) openTrend(p);
+});
+$('#tbody').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const row = e.target.closest('tr[data-id]');
+  if (!row || e.target.closest('a, button')) return;
+  const p = PRODUCTS.find((x) => x.id === row.dataset.id);
+  if (p) openTrend(p);
+});
+
+/* ---------- 报头 ---------- */
+$('#btn-collect').addEventListener('click', () => {
+  const dot = $('#status-dot');
+  const text = $('#status-text');
+  dot.className = 'dot dot-busy';
+  text.textContent = '正在采集…';
+  setTimeout(() => {
+    dot.className = 'dot dot-live';
+    text.textContent = '今日 09:00 已采集 · 明日 09:00 再采';
+    toast('采集完成（原型演示）');
+  }, 1600);
+});
+$('#btn-add').addEventListener('click', () => toast('原型演示：添加商品流程不变'));
+$('#btn-alert').addEventListener('click', () => openModal($('#alert-modal')));
+
+/* ---------- 提醒设置 ---------- */
+const alertState = { on: false };
+function syncAlert() {
+  $('#alert-on').classList.toggle('on', alertState.on);
+  $('#alert-on').setAttribute('aria-checked', String(alertState.on));
+  $('#btn-alert').classList.toggle('is-on', alertState.on);
+  $('#f-webhook').classList.toggle('is-dim', !alertState.on);
+  $('#f-cond').classList.toggle('is-dim', !alertState.on);
+}
+$('#alert-on').addEventListener('click', () => { alertState.on = !alertState.on; syncAlert(); });
+const METRIC_LABEL = {
+  yesterdaySales: '昨日销量',
+  dailyAvg: '日均增量',
+  growth7d: '近 7 天增量',
+  growth14d: '近 14 天增量',
+  growth30d: '近 30 天增量',
+};
+const METRIC_VALUE = {
+  yesterdaySales: 61,
+  dailyAvg: 50.7,
+  growth7d: 430,
+  growth14d: 860,
+  growth30d: 1470,
+};
+function syncMsg() {
+  const metric = $('#alert-metric').value;
+  const th = $('#alert-threshold').value || '0';
+  const label = METRIC_LABEL[metric];
+  $('#msg-cond').textContent = `${label}达到 ${th}`;
+  const valEl = $('#msg-val');
+  const val = METRIC_VALUE[metric];
+  valEl.textContent = String(val);
+  valEl.parentElement.firstChild.textContent = `当前${label}：`;
+}
+$('#alert-metric').addEventListener('change', syncMsg);
+$('#alert-threshold').addEventListener('input', syncMsg);
+$('#alert-test').addEventListener('click', () => toast('测试消息已发送到飞书群（原型演示）'));
+$('#alert-save').addEventListener('click', () => toast(alertState.on ? '已保存，采集后自动判断（原型演示）' : '已保存（提醒未开启）'));
+
+/* ---------- 趋势弹窗交互 ---------- */
+$$('.seg').forEach((seg) => {
+  seg.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    $$('.seg-btn', seg).forEach((b) => b.classList.toggle('on', b === btn));
+    if (trend.p && !$('#trend-modal').hidden) drawChart(trend.p.series);
+  });
+});
+$('#t-cancel').addEventListener('click', () => toast('原型演示：取消监控需确认'));
+window.addEventListener('resize', () => {
+  if (trend.p && !$('#trend-modal').hidden) drawChart(trend.p.series);
+});
+
+/* ---------- toast ---------- */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2400);
+}
+
+/* ---------- 启动 ---------- */
+render();
+syncAlert();
+syncMsg();
+</script>
+</body>
+</html>
