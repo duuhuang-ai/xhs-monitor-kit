@@ -6,4 +6,5 @@ logs/
 .superpowers/
 .env*
 state.json
+alerts.json
 draft_*/

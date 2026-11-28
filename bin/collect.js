@@ -77,10 +77,24 @@ async function main() {
 
   // 正式模式：lib/collector.js（幂等：同日重跑只更新不重建）
   const { runCollection } = require('../lib/collector.js');
+  const { FeishuClient } = require('../lib/feishu.js');
+  const { evaluateAfterCollect } = require('../lib/alerts.js');
   const summary = await runCollection({ onlySku: skuIds.length ? skuIds : undefined });
   console.log(
     `采集完成：成功 ${summary.okCount}，失败 ${summary.failedCount}`
   );
+  // 采集后评估销量提醒（未开启则空跑；提醒失败不影响采集退出码）
+  try {
+    const alerts = await evaluateAfterCollect({ feishu: new FeishuClient() });
+    if (alerts.sent.length) {
+      console.log(`销量提醒：已发送 ${alerts.sent.length} 条`);
+    }
+    for (const f of alerts.failed) {
+      console.error(`  ✗ 提醒未送达 ${f.skuId}: ${f.error}`);
+    }
+  } catch (err) {
+    console.error(`提醒评估失败：${err.message}`);
+  }
   if (summary.errors.length) {
     for (const e of summary.errors) console.error(`  ✗ ${e.skuId}: ${e.reason}`);
     process.exit(1);

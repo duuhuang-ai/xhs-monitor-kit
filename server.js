@@ -17,6 +17,14 @@ const { FeishuClient } = require('./lib/feishu.js');
 const { runCollection, addProduct } = require('./lib/collector.js');
 const { fetchProduct } = require('./lib/xhs.js');
 const { getProductsView, getHistory } = require('./lib/store.js');
+const {
+  loadAlerts,
+  updateSettings,
+  buildTestMessage,
+  sendWebhook,
+  evaluateAfterCollect,
+  DEFAULT_ALERTS_FILE,
+} = require('./lib/alerts.js');
 
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
 const DEFAULT_STATE_FILE = path.resolve(__dirname, 'state.json');
@@ -177,6 +185,7 @@ async function startServer(opts = {}) {
   const dailyHour = 'dailyHour' in opts ? opts.dailyHour : parseDailyHour(process.env.DAILY_HOUR);
   const tickMs = opts.tickMs ?? 60_000;
   const stateFile = 'stateFile' in opts ? opts.stateFile : DEFAULT_STATE_FILE;
+  const alertsFile = 'alertsFile' in opts ? opts.alertsFile : DEFAULT_ALERTS_FILE;
 
   const state = { lastCollectAt: null };
   try {
@@ -204,12 +213,28 @@ async function startServer(opts = {}) {
       const summary = await runCollection({ feishu, fetchProductImpl });
       state.lastCollectAt = Date.now();
       persistState();
+      // 采集后评估销量提醒（提醒故障不影响采集结果）
+      let alertsSent = 0;
+      let alertsFailed = 0;
+      try {
+        const r = await evaluateAfterCollect({
+          feishu,
+          alertsFile,
+          log: (m) => console.log(`[alerts] ${m}`),
+        });
+        alertsSent = r.sent.length;
+        alertsFailed = r.failed.length;
+      } catch (err) {
+        console.error(`[alerts] 评估失败：${err.message}`);
+      }
       return {
         ok: summary.failedCount === 0,
         okCount: summary.okCount,
         failedCount: summary.failedCount,
         errors: summary.errors,
         lastCollectAt: state.lastCollectAt,
+        alertsSent,
+        alertsFailed,
       };
     } finally {
       collecting = false;
@@ -260,6 +285,42 @@ async function startServer(opts = {}) {
         const result = await doCollect();
         if (result == null) return sendJson(res, 409, { error: '正在采集中，请稍候' });
         return sendJson(res, 200, result);
+      }
+
+      if (p === '/api/alerts/settings' && req.method === 'GET') {
+        return sendJson(res, 200, { settings: loadAlerts(alertsFile).settings });
+      }
+
+      if (p === '/api/alerts/settings' && req.method === 'PUT') {
+        let body;
+        try {
+          body = JSON.parse(await readBody(req) || '{}');
+        } catch {
+          return sendJson(res, 400, { error: '请求体不是合法 JSON' });
+        }
+        const v = updateSettings(alertsFile, body);
+        if (!v.ok) return sendJson(res, 400, { error: v.error });
+        return sendJson(res, 200, { ok: true, settings: v.settings });
+      }
+
+      if (p === '/api/alerts/test' && req.method === 'POST') {
+        let body = {};
+        try {
+          body = JSON.parse(await readBody(req) || '{}');
+        } catch {
+          return sendJson(res, 400, { error: '请求体不是合法 JSON' });
+        }
+        const settings = loadAlerts(alertsFile).settings;
+        const url = String(body.webhookUrl || settings.webhookUrl || '').trim();
+        if (!url) {
+          return sendJson(res, 400, { error: '请先填写 Webhook 地址（或保存设置）' });
+        }
+        try {
+          await sendWebhook(url, buildTestMessage(settings), opts.alertsFetchImpl || fetch);
+          return sendJson(res, 200, { ok: true });
+        } catch (err) {
+          return sendJson(res, 200, { ok: false, error: err.message });
+        }
       }
 
       if (p === '/api/status' && req.method === 'GET') {
